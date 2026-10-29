@@ -40,6 +40,13 @@ param set SENS_FLOW_MINHGT 0.02
 param set SENS_FLOW_MAXHGT 15
 param set SENS_FLOW_MAXR 2.5
 
+# Laptop speakers. tone_alarm is already running by the time this post
+# script is sourced, and it reads CBRK_BUZZER only on its first pass.
+# Stop it here. The param is set first so a later tone_alarm start exits
+# immediately. Real vehicles do not load this airframe.
+param set CBRK_BUZZER 782097
+tone_alarm stop
+
 # CatSwarm takeoff (PX4 v1.17+): pad false-air + HTE starves thrust.
 param set MPC_USE_HTE 0
 param set MPC_THR_HOVER 0.6

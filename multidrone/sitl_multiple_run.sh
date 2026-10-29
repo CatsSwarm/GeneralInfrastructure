@@ -47,7 +47,10 @@ function spawn_model() {
 	set -- ${@} --mavlink_tcp_port $((4560+${N}))
 	set -- ${@} --mavlink_udp_port $((14560+${N}))
 	set -- ${@} --mavlink_id $((1+${N}))
-	set -- ${@} --gst_udp_port $((5600+${N}))
+	# 5700+drone_index. N is the PX4 instance (1-based). 5600+ is VIO and the
+	# stock PX4 camera port. The iris template adds hil_camera only at 5700.
+	HIL_GST_PORT=$((5700 + ${N} - 1))
+	set -- ${@} --gst_udp_port ${HIL_GST_PORT}
 	set -- ${@} --video_uri $((5600+${N}))
 	set -- ${@} --mavlink_cam_udp_port $((14530+${N}))
 	set -- ${@} --output-file /tmp/${MODEL}_${N}.sdf
@@ -73,6 +76,12 @@ function spawn_model() {
 			echo "WARNING: $INJECT_COLORS missing — iris spawned with stock Gazebo colors"
 		fi
 	fi
+
+	HIL_SENSOR=no
+	if grep -q 'name="hil_camera"' "/tmp/${MODEL}_${N}.sdf" 2>/dev/null; then
+		HIL_SENSOR=yes
+	fi
+	echo "HIL camera: model=${MODEL}_${N} gst_udp_port=${HIL_GST_PORT} sensor=${HIL_SENSOR}"
 
 	echo "Spawning ${MODEL}_${N} at ${X} ${Y} ${Z}"
 

@@ -68,9 +68,9 @@
         <camera>
           <horizontal_fov>1.047</horizontal_fov>
           <image>
-            <!-- 1920x1080 @ 20 Hz HEVC RTP (iris_1 / gst_udp_port 5700 only). -->
-            <width>1920</width>
-            <height>1080</height>
+            <!-- 960x540 @ 20 Hz H.264 RTP (iris_1 / gst_udp_port 5700 only). -->
+            <width>960</width>
+            <height>540</height>
             <format>R8G8B8</format>
           </image>
           <clip>
@@ -79,12 +79,12 @@
           </clip>
         </camera>
         <always_on>1</always_on>
-        <!-- 20 Hz 1080p HEVC ceiling, iris_1 only. Faster than 20 lags gzserver. -->
+        <!-- 20 Hz 960x540 ceiling, iris_1 only. Faster than 20 lags gzserver. -->
         <update_rate>20</update_rate>
         <visualize>false</visualize>
         <plugin name="GstCameraPlugin" filename="libgazebo_gst_camera_plugin.so">
           <robotNamespace></robotNamespace>
-          <udpHost>10.42.0.11</udpHost>
+          <udpHost>127.0.0.1</udpHost>
           <udpPort>{{ gst_udp_port }}</udpPort>
         </plugin>
       </sensor>

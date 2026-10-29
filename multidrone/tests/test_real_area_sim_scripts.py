@@ -5,6 +5,14 @@ SITL = ROOT / "multidrone" / "sitl_multiple_run.sh"
 RUN = ROOT / "runSimNoeticMulti.sh"
 
 
+def test_hil_camera_uses_5700_not_vio_base():
+    text = SITL.read_text()
+    assert "HIL_GST_PORT=$((5700 + ${N} - 1))" in text
+    assert "--gst_udp_port ${HIL_GST_PORT}" in text
+    assert "--gst_udp_port $((5600+${N}))" not in text
+    assert "--video_uri $((5600+${N}))" in text
+
+
 def test_sitl_appends_catswarm_host_after_setup():
     text = SITL.read_text()
     i_src = text.index("setup_gazebo.bash")
@@ -34,9 +42,20 @@ def test_runsim_missing_world_exits_before_docker(tmp_path):
 
 def test_runsim_origin_gate_skips_cylinders():
     text = RUN.read_text()
-    # The required-origin block must not treat cylinders as a host map.
-    gate = text.split("if [[ \"$WORLD\" != \"empty\"")[1].split("fi")[0]
-    assert "cylinders" in gate
+    # Host-map origin.json applies to generated areas only.
+    # cylinders, simple_hil, and hil_city are builtin worlds.
+    gates = [part.split("fi")[0] for part in text.split('if [[ "$WORLD" != "empty"')[1:]]
+    assert len(gates) >= 2
+    for gate in gates[:2]:
+        assert "cylinders" in gate
+        assert "simple_hil" in gate
+        assert "hil_city" in gate
+
+
+def test_sitl_iris_airframe_silences_buzzer():
+    post = (ROOT / "multidrone" / "airframes" / "10015_gazebo-classic_iris.post").read_text()
+    assert "param set CBRK_BUZZER 782097" in post
+    assert "tone_alarm stop" in post
 
 
 def test_runsim_cylinders_is_empty_like_and_has_radius_flag():

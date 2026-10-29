@@ -135,7 +135,10 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-if [[ "$WORLD" != "empty" && "$WORLD" != "cylinders" ]]; then
+# Host maps need Dockerfiles/models/<world>/<world>.world and origin.json.
+# simple_hil and hil_city are builtin: the world is multidrone/worlds/<world>.world
+# (mounted at /home/valentin/catswarm_worlds) and PX4 home stays the image Zurich origin.
+if [[ "$WORLD" != "empty" && "$WORLD" != "cylinders" && "$WORLD" != "simple_hil" && "$WORLD" != "hil_city" ]]; then
     HOST_MODELS="${SCRIPT_DIR}/Dockerfiles/models"
     WORLD_FILE="${HOST_MODELS}/${WORLD}/${WORLD}.world"
     ORIGIN_FILE="${HOST_MODELS}/${WORLD}/origin.json"
@@ -210,8 +213,9 @@ else
     )
 fi
 
-# HIL worlds: iris_1 camera template (20 Hz HEVC), local props, city assets.
-# x265enc is the encoder. nvh265enc stays off unless CATSWARM_GST_NVENC=1.
+# HIL worlds: iris_1 camera template (20 Hz H.264), local props, city assets.
+# The mounted plugin uses x264enc. x265enc only if CATSWARM_GST_HEVC=1.
+# nvh265enc stays off unless CATSWARM_GST_NVENC=1.
 if [ "$WORLD" = "simple_hil" ] || [ "$WORLD" = "hil_city" ]; then
     CITY_ASSETS="${SCRIPT_DIR}/multidrone/city_assets"
     HIL_WORLDS="${SCRIPT_DIR}/multidrone/worlds"
@@ -237,6 +241,8 @@ if [ "$WORLD" = "simple_hil" ] || [ "$WORLD" = "hil_city" ]; then
             --volume="${GST_CAMERA_PLUGIN}:/home/valentin/PX4-Autopilot/build/px4_sitl_default/build_gazebo-classic/libgazebo_gst_camera_plugin.so:ro"
         )
         echo "GstCameraPlugin: bind-mount ${GST_CAMERA_PLUGIN}"
+    else
+        echo "GstCameraPlugin: missing ${GST_CAMERA_PLUGIN} (image plugin will load)"
     fi
     GST_NVENC_PLUGIN="${SCRIPT_DIR}/../vision_hil/host/gst_nvenc/plugin"
     if [ "${CATSWARM_GST_NVENC:-0}" = "1" ] && [ -f "${GST_NVENC_PLUGIN}/libgstnvenc.so" ]; then
@@ -245,7 +251,7 @@ if [ "$WORLD" = "simple_hil" ] || [ "$WORLD" = "hil_city" ]; then
         )
         echo "GstNvenc: GST_PLUGIN_PATH=/opt/catswarm/gst (${GST_NVENC_PLUGIN})"
     else
-        echo "GstNvenc: skipped (CATSWARM_GST_NVENC=${CATSWARM_GST_NVENC:-0}); encoder is x265enc"
+        echo "GstNvenc: skipped (CATSWARM_GST_NVENC=${CATSWARM_GST_NVENC:-0}); encoder is x264enc unless CATSWARM_GST_HEVC=1"
     fi
     if [ -d "${CITY_ASSETS}/models" ]; then
         DOCKER_VOLUMES+=(--volume="${CITY_ASSETS}:/home/valentin/catswarm_city:ro")
@@ -260,7 +266,7 @@ if [ -f "$XAUTH_FILE" ]; then
 fi
 
 PX4_HOME_ENV=()
-if [[ "$WORLD" != "empty" && "$WORLD" != "cylinders" ]]; then
+if [[ "$WORLD" != "empty" && "$WORLD" != "cylinders" && "$WORLD" != "simple_hil" && "$WORLD" != "hil_city" ]]; then
     DOCKER_VOLUMES+=(--volume="${WORLD_FILE}:/home/valentin/PX4-Autopilot/Tools/simulation/gazebo-classic/sitl_gazebo-classic/worlds/${WORLD}.world:ro")
     PX4_HOME_ENV=(
         --env="PX4_HOME_LAT=${PX4_HOME_LAT}"
@@ -278,7 +284,7 @@ if [ "$WORLD" = "simple_hil" ] || [ "$WORLD" = "hil_city" ]; then
     if [ "${CATSWARM_SIM_GPU:-1}" != "0" ] && command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1; then
         DOCKER_GPU=(--gpus all)
         if command -v nvidia-settings >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
-            # Adaptive PowerMizer parks the Ada GPU. 1080p @ 20 Hz then misses realtime.
+            # Adaptive PowerMizer parks the Ada GPU. The HIL camera then misses realtime.
             nvidia-settings -a '[gpu:0]/GPUPowerMizerMode=1' >/dev/null 2>&1 || true
             echo "NVIDIA PowerMizer=1 (max performance)"
         fi
