@@ -214,8 +214,9 @@ else
 fi
 
 # HIL worlds: iris_1 camera template (20 Hz H.264), local props, city assets.
-# The mounted plugin uses x264enc. x265enc only if CATSWARM_GST_HEVC=1.
-# nvh265enc stays off unless CATSWARM_GST_NVENC=1.
+# nvh264enc when plugin/libgstnvenc.so and plugin/cuda-upload both exist,
+# unless CATSWARM_GST_NVENC=0. Otherwise x264enc pass=quant.
+# x265enc only if CATSWARM_GST_HEVC=1.
 if [ "$WORLD" = "simple_hil" ] || [ "$WORLD" = "hil_city" ]; then
     CITY_ASSETS="${SCRIPT_DIR}/multidrone/city_assets"
     HIL_WORLDS="${SCRIPT_DIR}/multidrone/worlds"
@@ -245,13 +246,17 @@ if [ "$WORLD" = "simple_hil" ] || [ "$WORLD" = "hil_city" ]; then
         echo "GstCameraPlugin: missing ${GST_CAMERA_PLUGIN} (image plugin will load)"
     fi
     GST_NVENC_PLUGIN="${SCRIPT_DIR}/../vision_hil/host/gst_nvenc/plugin"
-    if [ "${CATSWARM_GST_NVENC:-0}" = "1" ] && [ -f "${GST_NVENC_PLUGIN}/libgstnvenc.so" ]; then
+    MOUNT_GST_NVENC=0
+    if [ "${CATSWARM_GST_NVENC:-}" = "0" ]; then
+        echo "GstNvenc: CATSWARM_GST_NVENC=0; encoder is x264enc quantizer unless CATSWARM_GST_HEVC=1"
+    elif [ -f "${GST_NVENC_PLUGIN}/libgstnvenc.so" ] && [ -f "${GST_NVENC_PLUGIN}/cuda-upload" ]; then
+        MOUNT_GST_NVENC=1
         DOCKER_VOLUMES+=(
             --volume="${GST_NVENC_PLUGIN}:/opt/catswarm/gst:ro"
         )
         echo "GstNvenc: GST_PLUGIN_PATH=/opt/catswarm/gst (${GST_NVENC_PLUGIN})"
     else
-        echo "GstNvenc: skipped (CATSWARM_GST_NVENC=${CATSWARM_GST_NVENC:-0}); encoder is x264enc unless CATSWARM_GST_HEVC=1"
+        echo "GstNvenc: skipped (no cuda-upload stamp); encoder is x264enc quantizer unless CATSWARM_GST_HEVC=1"
     fi
     if [ -d "${CITY_ASSETS}/models" ]; then
         DOCKER_VOLUMES+=(--volume="${CITY_ASSETS}:/home/valentin/catswarm_city:ro")
@@ -298,11 +303,21 @@ if [ "$WORLD" = "simple_hil" ] || [ "$WORLD" = "hil_city" ]; then
         --env="CATSWARM_GZCLIENT=${CATSWARM_GZCLIENT:-1}"
         --env="CATSWARM_GST_BITRATE=${CATSWARM_GST_BITRATE:-4000}"
         --env="CATSWARM_GST_SPEED_PRESET=${CATSWARM_GST_SPEED_PRESET:-1}"
-        --env="CATSWARM_GST_NVENC=${CATSWARM_GST_NVENC:-0}"
+        --env="CATSWARM_GST_QP=${CATSWARM_GST_QP:-23}"
         --env="__NV_PRIME_RENDER_OFFLOAD=1"
         --env="__GLX_VENDOR_LIBRARY_NAME=nvidia"
         --env="NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics,display,video"
     )
+    if [ "${MOUNT_GST_NVENC:-0}" = "1" ]; then
+        HIL_ENV+=(
+            --env="GST_PLUGIN_PATH=/opt/catswarm/gst"
+            --env="CATSWARM_GST_NVENC=1"
+        )
+    else
+        HIL_ENV+=(
+            --env="CATSWARM_GST_NVENC=0"
+        )
+    fi
 fi
 catswarm_docker run -it --net=host \
            --cap-drop=all \
@@ -323,6 +338,6 @@ catswarm_docker run -it --net=host \
            "${DOCKER_VOLUMES[@]}" \
            --name=${CONTAINER_NAME} \
            ${CONTAINER_NAME} \
-           /bin/bash -c "./Tools/simulation/gazebo-classic/sitl_multiple_run2.sh -p ${CONTAINER_POSITIONS_PATH} -n ${NUM_DRONES} -w ${WORLD}"
+           /bin/bash -c "if [ -n \"\${GST_PLUGIN_PATH:-}\" ]; then find /usr -name libgstnvenc.so -delete; fi; exec ./Tools/simulation/gazebo-classic/sitl_multiple_run2.sh -p ${CONTAINER_POSITIONS_PATH} -n ${NUM_DRONES} -w ${WORLD}"
 
 # Note: Cleanup is handled by the trap function on exit
