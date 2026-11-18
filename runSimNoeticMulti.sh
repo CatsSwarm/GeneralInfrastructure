@@ -8,14 +8,35 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 CONTAINER_NAME="px4-noetic-sim-ros"
 
+# Simulator backend: classic (default) or harmonic. --sim beats the env var.
+SIM_BACKEND="${CATSWARM_SIM_BACKEND:-classic}"
+_forward_args=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --sim=*) SIM_BACKEND="${1#*=}"; shift ;;
+        --sim) SIM_BACKEND="$2"; shift 2 ;;
+        *) _forward_args+=("$1"); shift ;;
+    esac
+done
+set -- "${_forward_args[@]}"
+case "$SIM_BACKEND" in
+    classic) ;;
+    harmonic) exec "${SCRIPT_DIR}/runSimHarmonicMulti.sh" "$@" ;;
+    *)
+        echo "[catswarm-sim] ERROR: unknown simulator '${SIM_BACKEND}' (--sim / CATSWARM_SIM_BACKEND must be classic or harmonic)." >&2
+        exit 1
+        ;;
+esac
+
 # Cleanup function to be called on script exit or --kill
 cleanup_on_exit() {
     echo ""
     echo "Cleaning up..."
     
-    # Remove container
+    # Remove container (and the Harmonic one, so --kill works for either backend)
     echo "Removing container..."
     docker rm -f ${CONTAINER_NAME} 2>/dev/null || true
+    docker rm -f px4-harmonic-sim 2>/dev/null || true
     
     # Clean up X11
     echo "Cleaning up X11 resources..."
@@ -57,6 +78,7 @@ while [[ $# -gt 0 ]]; do
             echo ""
             echo "Options:"
             echo "  --help, -h               Show this help message and exit"
+            echo "  --sim=classic|harmonic   Simulator backend (default: classic; env CATSWARM_SIM_BACKEND). harmonic runs runSimHarmonicMulti.sh"
             echo "  --kill                   Clean up/kill existing simulation containers and processes"
             echo "  --num=N, --num N         Number of drones to spawn (default: 1)"
             echo "  --file=PATH, --file PATH Path to positions file (default: multidrone/positions.txt)"
@@ -66,6 +88,8 @@ while [[ $# -gt 0 ]]; do
             echo "  --vio-pitch=DEG, --vio-pitch DEG  FRD camera pitch degrees [-90, 0] baked into iris SDF (default: -90)"
             echo "  Env CATSWARM_YOLO_DET=0|1     Spawn scan cars and open the Drone 1 camera window (default: 1)"
             echo "  Env CATSWARM_YOLO_WEIGHTS     Default: multidrone/weights/visdrone_yolo11s.pt (HF dronefreak/visdrone-yolo11s)"
+            echo "  Env CATSWARM_YOLO_DEVICE=auto|cpu|cuda:0; CATSWARM_YOLO_HZ=10 (detection cap)"
+            echo "  GPU runtime: bash multidrone/setup_yolo_gpu.sh (does not change flight/RL Python)"
             echo "  Env CATSWARM_SIM_GPU=auto|on|off  NVIDIA GPU for Gazebo in Docker (default: auto)"
             echo ""
             exit 0
@@ -274,11 +298,7 @@ if [ "${CATSWARM_YOLO_DET:-1}" = "1" ]; then
     echo "Starting drone 1 camera + YOLO (visdrone-yolo11s). Weights: ${CATSWARM_YOLO_WEIGHTS}"
     echo "  Log: /tmp/yolo_det_bridge.log"
     # System python3 has no cv2/ultralytics; use the project venv like hardware_adapter_multi.sh.
-    YOLO_PYTHON="${PYTHON:-python3}"
-    if [ "$YOLO_PYTHON" = "python3" ] && [ -x "${SCRIPT_DIR}/../venv/bin/python" ]; then
-        YOLO_PYTHON="${SCRIPT_DIR}/../venv/bin/python"
-    fi
-    "$YOLO_PYTHON" "${SCRIPT_DIR}/multidrone/yolo_det_bridge.py" \
+    bash "${SCRIPT_DIR}/multidrone/run_yolo.sh" \
         > /tmp/yolo_det_bridge.log 2>&1 &
 fi
 

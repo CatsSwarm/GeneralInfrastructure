@@ -1,5 +1,11 @@
 # Project Updates
 
+## [2026-11-18] Aqaba world available in the CatSwarm GUI
+- Installed the new offline Harmonic `aqaba` world and its source/rebuild assets in the normal checkout.
+- GUI and launchers accept Aqaba, align GPS home and validate spawn clearance; Windows-format position files load consistently.
+- Aqaba's landing-surface collision names support the existing optional collision-feedback worker.
+- Sources, screenshots and original measured performance: `multidrone/harmonic/worlds/aqaba_source/README.md`.
+
 ## [2026-11-12] NVIDIA rendering setup
 - The host was rendering Gazebo with llvmpipe despite an RTX A1000 being present.
 - Installed the Ubuntu-recommended NVIDIA 595 open driver and NVIDIA Container Toolkit, configured Docker's runtime, and reloaded Docker without stopping the simulation.

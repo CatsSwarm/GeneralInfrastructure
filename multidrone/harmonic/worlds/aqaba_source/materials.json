@@ -1,0 +1,140 @@
+{
+  "asphalt": {
+    "asset": "aerial_asphalt_01",
+    "source": "https://polyhaven.com/a/aerial_asphalt_01",
+    "license": "CC0-1.0",
+    "date": "2026-11-18",
+    "files": {
+      "albedo": {
+        "path": "textures/asphalt_albedo.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_asphalt_01/aerial_asphalt_01_diff_1k.jpg",
+        "sha256": "28bfd71288b364f825e0feb750e487410422d80bf3c31d32da01cae3bf085b58"
+      },
+      "normal": {
+        "path": "textures/asphalt_normal.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_asphalt_01/aerial_asphalt_01_nor_gl_1k.jpg",
+        "sha256": "7a58cb4460f75b66359b8e19bc92585554a79c2b0009e2b9e21eccac0a58d3f6"
+      },
+      "roughness": {
+        "path": "textures/asphalt_roughness.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_asphalt_01/aerial_asphalt_01_rough_1k.jpg",
+        "sha256": "19ca745417e36a1cd1114411801933b3144a351d1409d0d9caa1046b9a20c0ec"
+      }
+    }
+  },
+  "plaster": {
+    "asset": "damaged_plaster",
+    "source": "https://polyhaven.com/a/damaged_plaster",
+    "license": "CC0-1.0",
+    "date": "2026-11-18",
+    "files": {
+      "albedo": {
+        "path": "textures/plaster_albedo.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/damaged_plaster/damaged_plaster_diff_1k.jpg",
+        "sha256": "391649dbb391c978b0d95cdd2351617fe3b7a577e432b94171208e576c9b2c63"
+      },
+      "normal": {
+        "path": "textures/plaster_normal.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/damaged_plaster/damaged_plaster_nor_gl_1k.jpg",
+        "sha256": "9d2e4c261211c951fc424fe695483596e821f86b13d1d05485551ef0240d6b67"
+      },
+      "roughness": {
+        "path": "textures/plaster_roughness.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/damaged_plaster/damaged_plaster_rough_1k.jpg",
+        "sha256": "595b9cc69e163687c27681f73fae4a34f5f82ecd70a1ce3867fc8026a0db76cb"
+      }
+    }
+  },
+  "concrete": {
+    "asset": "chipped_concrete",
+    "source": "https://polyhaven.com/a/chipped_concrete",
+    "license": "CC0-1.0",
+    "date": "2026-11-18",
+    "files": {
+      "albedo": {
+        "path": "textures/concrete_albedo.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/chipped_concrete/chipped_concrete_diff_1k.jpg",
+        "sha256": "2adf65fe5b702c8882480b04f1802b81d1e8868a03e7047504f5a77a726fd6ff"
+      },
+      "normal": {
+        "path": "textures/concrete_normal.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/chipped_concrete/chipped_concrete_nor_gl_1k.jpg",
+        "sha256": "531084848f6cfa994eb168cd3f8d1d0ffc0864f7998256f4deaa972f70aba304"
+      },
+      "roughness": {
+        "path": "textures/concrete_roughness.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/chipped_concrete/chipped_concrete_rough_1k.jpg",
+        "sha256": "e3f3f06e067452216c37b2ed168368acccde273537db337a4308fb8efabec5fc"
+      }
+    }
+  },
+  "sand": {
+    "asset": "coast_sand_01",
+    "source": "https://polyhaven.com/a/coast_sand_01",
+    "license": "CC0-1.0",
+    "date": "2026-11-18",
+    "files": {
+      "albedo": {
+        "path": "textures/sand_albedo.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_01/coast_sand_01_diff_1k.jpg",
+        "sha256": "58af2e40100f7f405703a86d593af64379f822c4786850def23ecfc921450d54"
+      },
+      "normal": {
+        "path": "textures/sand_normal.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_01/coast_sand_01_nor_gl_1k.jpg",
+        "sha256": "fe4d045aec99e71e80f682fcf0ad958d2dff1fe614b73178b304d1bac047b54a"
+      },
+      "roughness": {
+        "path": "textures/sand_roughness.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_01/coast_sand_01_rough_1k.jpg",
+        "sha256": "cbc3e0bf2214e04318a643c9dc81f50f33cc5f7b935a20016c5d9efd9a6d1696"
+      }
+    }
+  },
+  "rubble": {
+    "asset": "rubble",
+    "source": "https://polyhaven.com/a/rubble",
+    "license": "CC0-1.0",
+    "date": "2026-11-18",
+    "files": {
+      "albedo": {
+        "path": "textures/rubble_albedo.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rubble/rubble_diff_1k.jpg",
+        "sha256": "a656a0692138c045c9707933cf0551559b316b817e90089abf12b6ba76e5e779"
+      },
+      "normal": {
+        "path": "textures/rubble_normal.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rubble/rubble_nor_gl_1k.jpg",
+        "sha256": "e0f1c7d35a3dc994dd0fd3a1e65f469369c5e92172e158ced34e2368d89fccd2"
+      },
+      "roughness": {
+        "path": "textures/rubble_roughness.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rubble/rubble_rough_1k.jpg",
+        "sha256": "b96f0bbfdde0bb9058e3e2a7566a852f0ce40b159835538bdbe3f6b565a19238"
+      }
+    }
+  },
+  "clean_plaster": {
+    "asset": "grey_plaster",
+    "source": "https://polyhaven.com/a/grey_plaster",
+    "license": "CC0-1.0",
+    "date": "2026-11-18",
+    "files": {
+      "albedo": {
+        "path": "textures/clean_plaster_albedo.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_plaster/grey_plaster_diff_1k.jpg",
+        "sha256": "dcf34c5f3801cc43189f0edae3c430b602c827956e9d6ce4b89a85e53e952da9"
+      },
+      "normal": {
+        "path": "textures/clean_plaster_normal.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_plaster/grey_plaster_nor_gl_1k.jpg",
+        "sha256": "85fe18209cb354b582003892898ee0cd6fe6b853644e01983718fc011140c0c2"
+      },
+      "roughness": {
+        "path": "textures/clean_plaster_roughness.jpg",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_plaster/grey_plaster_rough_1k.jpg",
+        "sha256": "67566b1b5ee25502596916303c246b08d47725b8a697283cfdc1494e6f659aa2"
+      }
+    }
+  }
+}

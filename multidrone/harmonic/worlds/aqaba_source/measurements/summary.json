@@ -1,0 +1,39 @@
+{
+  "scene_sha256": "548b34061d645fd7f9134b579407c4fbf9e3b6381dbd1fe4bca5e16782f18d9d",
+  "world_to_baseline_mean_rtf_ratio": 1.031566343797532,
+  "results": {
+    "empty-default": {
+      "mean_rtf": 0.9663771200818447,
+      "effective_rtf": 0.9890390810729202,
+      "observed_camera_fps_wall": 29.66659855413407,
+      "samples": 585,
+      "warmup_seconds": 30,
+      "measurement_seconds": 60.000137756000186,
+      "gpu_util_mean_percent": 18.208791208791208,
+      "gpu_vram_peak_mib": 517.0,
+      "renderer": "NVIDIA RTX A1000 6GB Laptop GPU/PCIe/SSE2"
+    },
+    "aqaba-default": {
+      "mean_rtf": 0.9968821124924171,
+      "effective_rtf": 0.9969349607581136,
+      "observed_camera_fps_wall": 29.916603819361704,
+      "samples": 587,
+      "warmup_seconds": 30,
+      "measurement_seconds": 60.00012604499898,
+      "gpu_util_mean_percent": 15.73913043478261,
+      "gpu_vram_peak_mib": 721.0,
+      "renderer": "NVIDIA RTX A1000 6GB Laptop GPU/PCIe/SSE2"
+    },
+    "aqaba-shadows": {
+      "mean_rtf": 0.9932968609872247,
+      "effective_rtf": 0.9916326672225493,
+      "observed_camera_fps_wall": 29.749931400129125,
+      "samples": 586,
+      "warmup_seconds": 30,
+      "measurement_seconds": 60.000138352999784,
+      "gpu_util_mean_percent": 22.891304347826086,
+      "gpu_vram_peak_mib": 866.0,
+      "renderer": "NVIDIA RTX A1000 6GB Laptop GPU/PCIe/SSE2"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<sdf version="1.9"><world name="aqaba_small">
+  <physics name="default" type="ignored"><max_step_size>0.004</max_step_size><real_time_factor>1</real_time_factor></physics>
+  <gravity>0 0 -9.8066</gravity><magnetic_field>2.3e-06 2.9e-05 -3.4e-05</magnetic_field><atmosphere type="adiabatic"/>
+  <scene><grid>false</grid><ambient>.36 .35 .33 1</ambient><background>.58 .72 .88 1</background><shadows>true</shadows><sky/></scene>
+  <light type="directional" name="sun"><cast_shadows>true</cast_shadows><intensity>1.4</intensity><direction>-.55 .35 -.76</direction><diffuse>1 .93 .8 1</diffuse><specular>.4 .38 .34 1</specular></light>
+  <light type="directional" name="sky_fill"><cast_shadows>false</cast_shadows><intensity>.35</intensity><direction>.5 -.3 -.81</direction><diffuse>.62 .72 .9 1</diffuse><specular>0 0 0 1</specular></light>
+  <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+  <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+  <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+  <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors"><render_engine>ogre2</render_engine></plugin>
+  <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+  <plugin filename="gz-sim-navsat-system" name="gz::sim::systems::NavSat"/>
+  <plugin filename="gz-sim-air-pressure-system" name="gz::sim::systems::AirPressure"/>
+  <plugin filename="gz-sim-magnetometer-system" name="gz::sim::systems::Magnetometer"/>
+  <spherical_coordinates><surface_model>EARTH_WGS84</surface_model><world_frame_orientation>ENU</world_frame_orientation><latitude_deg>29.5248921</latitude_deg><longitude_deg>35.0087145</longitude_deg><elevation>25.0</elevation></spherical_coordinates>
+  <include><uri>model://aqaba_small_district</uri><name>aqaba_small_district</name></include><include><uri>model://aqaba_pickup_olive</uri><name>aqaba_pickup_3</name><pose>-83.11 25.33 0.02 0 0 3.0666</pose></include><include><uri>model://aqaba_pickup</uri><name>aqaba_pickup_4</name><pose>-90.11 25.83 0.02 0 0 3.0666</pose></include><include><uri>model://aqaba_pickup</uri><name>aqaba_pickup_5</name><pose>-83.11 8.73 0.02 0 0 1.75</pose></include><include><uri>model://aqaba_pickup_olive</uri><name>aqaba_pickup_6</name><pose>-88.11 5.73 0.02 0 0 2.2</pose></include><include><uri>model://aqaba_fighter</uri><name>aqaba_fighter_1</name><pose>-83.11 23.13 0.012 0 0 -0.3</pose></include><include><uri>model://aqaba_fighter</uri><name>aqaba_fighter_2</name><pose>-86.01 23.83 0.012 0 0 2.6</pose></include><include><uri>model://aqaba_fighter</uri><name>aqaba_fighter_3</name><pose>-80.71 9.53 0 0 0 0.2</pose></include><include><uri>model://aqaba_fighter</uri><name>aqaba_fighter_4</name><pose>-85.71 7.93 0 0 0 -1.0</pose></include><include><uri>model://aqaba_fighter</uri><name>aqaba_fighter_5</name><pose>-86.61 3.13 0 0 0 0.9</pose></include><include><uri>model://aqaba_soldier</uri><name>aqaba_soldier_1</name><pose>-6.0 1.0 0 0 0 -0.1</pose></include><include><uri>model://aqaba_soldier</uri><name>aqaba_soldier_2</name><pose>-7.5 5.0 0 0 0 0.15</pose></include><include><uri>model://aqaba_soldier</uri><name>aqaba_soldier_3</name><pose>-5.5 9.0 0 0 0 -0.3</pose></include><include><uri>model://aqaba_s400</uri><name>aqaba_s400_1</name><pose>-94.11 -7.27 0 0 0 1.5707963267948966</pose></include><include><uri>model://aqaba_s400_launcher</uri><name>aqaba_s400_launcher_1</name><pose>-85.0 -15.0 0 0 0 1.5707963267948966</pose></include>
+</world></sdf>

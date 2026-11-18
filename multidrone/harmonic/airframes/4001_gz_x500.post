@@ -1,0 +1,53 @@
+#!/bin/sh
+# CatSwarm multi-x500 (Gazebo Harmonic): same streams and params as
+# 10015_gazebo-classic_iris.post so the flight stack sees the same autopilot.
+# tests/test_harmonic_airframe_parity.py fails if the two drift apart.
+# shellcheck disable=SC2154
+# GCS (Normal) + offboard/onboard (HA mavlink_to_ZMQ on 14540+i). Streams are
+# per mavlink instance — GCS-only left HA without DISTANCE_SENSOR until a
+# SET_MESSAGE_INTERVAL arrived on the offboard link.
+mavlink stream -r 20 -s DISTANCE_SENSOR -u $udp_gcs_port_local
+mavlink stream -r 50 -s OPTICAL_FLOW_RAD -u $udp_gcs_port_local
+mavlink stream -r 20 -s DISTANCE_SENSOR -u $udp_offboard_port_local
+mavlink stream -r 50 -s OPTICAL_FLOW_RAD -u $udp_offboard_port_local
+
+# Dedicated VIO IMU for host svo_pi. Do not share onboard 14540+i with HA
+# (sticky partner). Remote 14640+instance, PX4 local 14680+instance (= remote+40).
+udp_vio_port_local=$((14680 + px4_instance))
+udp_vio_port_remote=$((14640 + px4_instance))
+mavlink start -x -u $udp_vio_port_local -r 4000000 -f -m onboard -o $udp_vio_port_remote
+mavlink stream -r 100 -s HIGHRES_IMU -u $udp_vio_port_local
+mavlink stream -r 10 -s GLOBAL_POSITION_INT -u $udp_vio_port_local
+mavlink stream -r 20 -s LOCAL_POSITION_NED -u $udp_vio_port_local
+
+# GPS fusion ON explicitly: PX4 autosaves PARAM_SET, so an ObservationBoard "NO FIX"
+# (EKF2_GPS_CTRL=0 / SYS_HAS_GPS=0) would otherwise survive a SITL restart. These must
+# stay identical to _GPS_ON in hardware_adapter/python/gps_quality_override.py.
+# SYS_HAS_GPS is reboot-required, so it only takes effect from the next boot — which is
+# exactly the case here (set during boot, before the estimator starts).
+param set EKF2_GPS_CTRL 7
+param set SYS_HAS_GPS 1
+
+# Optical flow: stream OPTICAL_FLOW_RAD for verification, but do NOT fuse with GPS
+# at boot. Gazebo mockup OF + GPS together corrupts EKF XY (metres of S5 wander);
+# PX4's own iris_opt_flow(_mockup) airframes set EKF2_GPS_CTRL 0 when OF is on.
+# OB GPS-quality NO FIX enables OF fusion via HA (gps_quality_override).
+# MINHGT 0.02 matches real air (~2 cm).
+# SENS_FLOW_ROT 0: default sim is the body-frame mockup plugin (stock 1017).
+# Yaw 270 (6) is the rendered px4flow camera and the real airframe; using it
+# on the mockup rotates flow into the EKF and the ONAIR hold spirals away.
+param set EKF2_OF_CTRL 0
+param set SENS_FLOW_ROT 0
+param set SENS_FLOW_MINHGT 0.02
+param set SENS_FLOW_MAXHGT 15
+param set SENS_FLOW_MAXR 2.5
+
+# CatSwarm takeoff (PX4 v1.17+): pad false-air + HTE starves thrust.
+param set MPC_USE_HTE 0
+param set MPC_THR_HOVER 0.6
+param set COM_DISARM_LAND 0
+param set COM_DISARM_PRFLT 0
+
+# Harmonic-only: the stock x500 airframe sets NAV_DLL_ACT 2 and then refuses to arm
+# with "No connection to the GCS". The Classic iris leaves it off, so match that.
+param set NAV_DLL_ACT 0

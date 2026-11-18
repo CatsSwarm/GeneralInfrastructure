@@ -8,6 +8,10 @@ Reads the drone 1 camera preview and publishes DetectionFrame_v1 on port 7753
 from __future__ import annotations
 
 import json
+import math
+import os
+import threading
+import time
 from pathlib import Path
 
 from yolo_config import (
@@ -23,6 +27,23 @@ DETECTION_TOPIC = b"DETECTION_FRAME"
 WINDOW_NAME = "Drone 1 camera"
 YOLO_WEIGHTS = str(DEFAULT_YOLO_WEIGHTS)
 PREVIEW_HZ = 30
+
+
+def positive_hz(raw: str) -> float:
+    hz = float(raw)
+    if not math.isfinite(hz) or hz <= 0 or 1.0 / hz > threading.TIMEOUT_MAX:
+        raise ValueError("detection Hz must be positive, finite and schedulable")
+    return hz
+
+
+def resolve_device(requested: str, cuda_available: bool) -> str:
+    if requested not in ("auto", "cpu", "cuda:0"):
+        raise ValueError("device must be auto, cpu or cuda:0")
+    if requested == "auto":
+        return "cuda:0" if cuda_available else "cpu"
+    if requested == "cuda:0" and not cuda_available:
+        raise ValueError("CUDA requested but unavailable; run multidrone/setup_yolo_gpu.sh and use its Python")
+    return requested
 
 
 def boxes_from_rows(xyxy, conf, cls, ids, names) -> list[dict]:
@@ -136,9 +157,9 @@ def ros_image_to_bgr(msg):
     raise RuntimeError(f"yolo_det_bridge: unsupported image encoding {encoding!r}")
 
 
-def _detect(model, image) -> list[dict]:
+def _detect(model, image, *, device: str) -> list[dict]:
     try:
-        results = model.track(image, persist=True, verbose=False, imgsz=YOLO_IMGSZ, conf=0.25)
+        results = model.track(image, persist=True, verbose=False, imgsz=YOLO_IMGSZ, conf=0.25, device=device)
         return boxes_from_result(results[0]) if results else []
     except Exception as exc:
         print(f"yolo_det_bridge: track failed: {exc}", flush=True)
@@ -146,8 +167,6 @@ def _detect(model, image) -> list[dict]:
 
 
 def _publish_boxes(sock, frame_id: int, boxes: list[dict]) -> int:
-    import time
-
     frame_id += 1
     payload = frame_payload(frame_id, time.monotonic(), boxes)
     sock.send_multipart([DETECTION_TOPIC, json.dumps(payload).encode("utf-8")])
@@ -173,10 +192,27 @@ def _open_pub():
     return sock
 
 
-def run_jpeg(url: str, weights_path: str) -> None:
-    import threading
-    import time
+def _detect_latest(model, sock, state, lock, stop, *, device: str, detect_hz: float) -> None:
+    frame_id = 0
+    seen = 0
+    while not stop.is_set():
+        started = time.monotonic()
+        with lock:
+            seq = state["seq"]
+            snap = None if seq == seen or state["image"] is None else state["image"].copy()
+        if snap is None:
+            stop.wait(0.005)
+            continue
+        seen = seq
+        boxes = _detect(model, snap, device=device)
+        frame_id = _publish_boxes(sock, frame_id, boxes)
+        with lock:
+            state["boxes"] = boxes
+        # Latest frame only; never queue catch-up detections or republish stale boxes.
+        stop.wait(max(0.0, 1.0 / detect_hz - (time.monotonic() - started)))
 
+
+def run_jpeg(url: str, weights_path: str, *, device: str, detect_hz: float) -> None:
     from ultralytics import YOLO
 
     print(
@@ -195,7 +231,7 @@ def run_jpeg(url: str, weights_path: str) -> None:
     sock = _open_pub()
     print(
         f"yolo_det_bridge: window '{WINDOW_NAME}', weights={weights_path} "
-        f"preview {PREVIEW_HZ} fps, "
+        f"device={device}, detection <= {detect_hz:g} Hz, preview <= {PREVIEW_HZ} fps, "
         f"PUB {DETECTION_TOPIC.decode()} :{DRONE1_DET_PORT}",
         flush=True,
     )
@@ -203,25 +239,11 @@ def run_jpeg(url: str, weights_path: str) -> None:
     state = {"image": image, "seq": 1, "boxes": []}
     stop = threading.Event()
 
-    def detect_loop() -> None:
-        frame_id = 0
-        seen = 0
-        while not stop.is_set():
-            with lock:
-                seq = state["seq"]
-                snap = None if seq == seen else state["image"].copy()
-            if snap is None:
-                time.sleep(0.005)
-                continue
-            seen = seq
-            boxes = _detect(model, snap)
-            frame_id = _publish_boxes(sock, frame_id, boxes)
-            with lock:
-                state["boxes"] = boxes
-
-    threading.Thread(target=detect_loop, name="yolo_det", daemon=True).start()
+    threading.Thread(target=_detect_latest, args=(model, sock, state, lock, stop),
+                     kwargs=dict(device=device, detect_hz=detect_hz), name="yolo_det", daemon=True).start()
     try:
         while True:
+            started = time.monotonic()
             nxt = fetch_jpeg(url)
             if nxt is None:
                 time.sleep(0.02)
@@ -231,13 +253,12 @@ def run_jpeg(url: str, weights_path: str) -> None:
                 state["seq"] += 1
                 boxes = list(state["boxes"])
             _show(nxt, boxes)
+            time.sleep(max(0.0, 1.0 / PREVIEW_HZ - (time.monotonic() - started)))
     finally:
         stop.set()
 
 
-def run_ros(weights_path: str) -> None:
-    import time
-
+def run_ros(weights_path: str, *, device: str, detect_hz: float) -> None:
     import rospy
     from sensor_msgs.msg import Image
     from ultralytics import YOLO
@@ -256,33 +277,16 @@ def run_ros(weights_path: str) -> None:
     sock = _open_pub()
     print(
         f"yolo_det_bridge: window '{WINDOW_NAME}', weights={weights_path} "
-        f"preview {PREVIEW_HZ} fps, "
+        f"device={device}, detection <= {detect_hz:g} Hz, preview <= {PREVIEW_HZ} fps, "
         f"SUB {DRONE1_IMAGE_TOPIC} PUB {DETECTION_TOPIC.decode()} :{DRONE1_DET_PORT}",
         flush=True,
     )
-    import threading
-
     lock = threading.Lock()
     state = {"image": None, "seq": 0, "boxes": []}
     stop = threading.Event()
 
-    def detect_loop() -> None:
-        frame_id = 0
-        seen = 0
-        while not stop.is_set() and not rospy.is_shutdown():
-            with lock:
-                seq = state["seq"]
-                snap = None if seq == 0 or seq == seen or state["image"] is None else state["image"].copy()
-            if snap is None:
-                time.sleep(0.005)
-                continue
-            seen = seq
-            boxes = _detect(model, snap)
-            frame_id = _publish_boxes(sock, frame_id, boxes)
-            with lock:
-                state["boxes"] = boxes
-
-    threading.Thread(target=detect_loop, name="yolo_det", daemon=True).start()
+    threading.Thread(target=_detect_latest, args=(model, sock, state, lock, stop),
+                     kwargs=dict(device=device, detect_hz=detect_hz), name="yolo_det", daemon=True).start()
     period = 1.0 / PREVIEW_HZ
     try:
         while not rospy.is_shutdown():
@@ -305,6 +309,10 @@ def main() -> None:
     import sys
 
     parser = argparse.ArgumentParser(prog="yolo_det_bridge")
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda:0"),
+                        default=os.environ.get("CATSWARM_YOLO_DEVICE", "auto"))
+    parser.add_argument("--detect-hz", type=positive_hz,
+                        default=os.environ.get("CATSWARM_YOLO_HZ", "10"))
     parser.add_argument(
         "--jpeg-url",
         default=DRONE1_JPEG_URL,
@@ -323,6 +331,7 @@ def main() -> None:
     args = parser.parse_args()
     try:
         import cv2  # noqa: F401
+        import torch
         from ultralytics import YOLO  # noqa: F401
     except ImportError as exc:
         print(
@@ -332,11 +341,19 @@ def main() -> None:
             file=sys.stderr,
         )
         raise SystemExit(1) from exc
+    try:
+        device = resolve_device(args.device, torch.cuda.is_available())
+    except ValueError as exc:
+        parser.error(str(exc))
+    torch.set_num_threads(1)
+    if args.device == "auto" and device == "cpu":
+        print("yolo_det_bridge: CUDA unavailable; using CPU (setup_yolo_gpu.sh enables GPU)", flush=True)
+    print(f"yolo_det_bridge: Python={sys.executable}, torch={torch.__version__}, device={device}", flush=True)
     weights_path = resolve_yolo_weights(args.weights)
     if args.ros:
-        run_ros(weights_path)
+        run_ros(weights_path, device=device, detect_hz=args.detect_hz)
     else:
-        run_jpeg(args.jpeg_url, weights_path)
+        run_jpeg(args.jpeg_url, weights_path, device=device, detect_hz=args.detect_hz)
 
 
 if __name__ == "__main__":

@@ -141,3 +141,95 @@ def test_missing_track_id_is_omitted():
     )
     assert "track_id" not in boxes[0]
     assert boxes[0]["class_id"] == "person"
+
+
+def test_device_selection_and_unavailable_explicit_cuda():
+    import pytest
+    from yolo_det_bridge import resolve_device
+
+    assert resolve_device("auto", True) == "cuda:0"
+    assert resolve_device("auto", False) == "cpu"
+    assert resolve_device("cpu", True) == "cpu"
+    assert resolve_device("cuda:0", True) == "cuda:0"
+    with pytest.raises(ValueError, match="CUDA"):
+        resolve_device("cuda:0", False)
+    with pytest.raises(ValueError, match="device"):
+        resolve_device("invalid", True)
+
+
+def test_detection_rate_must_be_positive_and_finite():
+    import pytest
+    from yolo_det_bridge import positive_hz
+
+    assert positive_hz("10") == 10
+    for raw in ("0", "-1", "nan", "inf", "broken", "1e-10", "1e-320"):
+        with pytest.raises(ValueError):
+            positive_hz(raw)
+
+
+def test_detector_passes_selected_device_to_ultralytics():
+    from yolo_det_bridge import _detect
+
+    seen = []
+    class Model:
+        def track(self, image, **kwargs):
+            seen.append(kwargs)
+            return []
+    assert _detect(Model(), object(), device="cuda:0") == []
+    assert seen[0]["device"] == "cuda:0"
+    assert seen[0]["persist"] is True
+    assert seen[0]["imgsz"] == 640
+
+
+def test_latest_frame_detector_caps_new_publications_without_republishing_stale_frames(monkeypatch):
+    import threading
+    import yolo_det_bridge as bridge
+
+    clock = [0.]
+    starts = []
+    state = {"image": type("Image", (), {"copy": lambda self: self})(), "seq": 1, "boxes": []}
+    class Stop:
+        stopped = False
+        def is_set(self):
+            return self.stopped
+        def wait(self, seconds):
+            clock[0] += seconds
+            if len(starts) >= 3:
+                self.stopped = True
+    def detect(model, image, *, device):
+        starts.append(clock[0])
+        clock[0] += .03
+        assert device == "cuda:0"
+        return []
+    publications = []
+    def publish(sock, frame_id, boxes):
+        publications.append(frame_id)
+        state["seq"] += 1
+        return frame_id + 1
+    monkeypatch.setattr(bridge.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(bridge, "_detect", detect)
+    monkeypatch.setattr(bridge, "_publish_boxes", publish)
+    bridge._detect_latest(object(), object(), state, threading.Lock(), Stop(), device="cuda:0", detect_hz=10.)
+    import pytest
+    assert starts == pytest.approx([0., .1, .2])
+    assert publications == [0, 1, 2]
+
+    # An unchanged seq must never get another freshly timestamped detection.
+    class IdleStop:
+        stopped = False
+        waits = 0
+        def is_set(self):
+            return self.stopped
+        def wait(self, seconds):
+            self.waits += 1
+            self.stopped = self.waits >= 3
+    state["seq"] = 17
+    starts.clear()
+    publications.clear()
+    def publish_once(sock, frame_id, boxes):
+        publications.append(frame_id)
+        return frame_id + 1
+    monkeypatch.setattr(bridge, "_publish_boxes", publish_once)
+    bridge._detect_latest(object(), object(), state, threading.Lock(), IdleStop(), device="cuda:0", detect_hz=10.)
+    assert publications == [0]
+    assert len(starts) == 1
