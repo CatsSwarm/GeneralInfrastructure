@@ -11,6 +11,13 @@ multidrone/harmonic/build_image.sh                         # once, ~30 min (PX4 
 Same flags, ports, positions file and drone colours as Classic. Plan and status:
 `docs/superpowers/plans/2026-11-12-gazebo-harmonic-backend.md`.
 
+The default Harmonic drone is `x250_flow`: a half-scale PX4 x500 (about 246 mm
+motor-to-motor diagonally) with the same GPS, IMU, barometer, magnetometer,
+rangefinder, optical-flow and optional VIO camera sensors. Set
+`VEHICLE_MODEL=x500_flow` inside the simulator container to use the original size.
+Its default spawn height is 0.13 m so the small landing gear starts just above the
+ground; explicit Z coordinates in a positions file are still used unchanged.
+
 ## Worlds
 
 | `--world` | Harmonic |
@@ -21,7 +28,7 @@ Same flags, ports, positions file and drone colours as Classic. Plan and status:
 | `urban` | Custom `urban_conflict.sdf`: heightmap terrain, ruins/bridges/stations, dusk lighting, crossroads; runtime props (vehicles, 8 civilians, 3 tanks, patrol loops); 4 traffic loops + 10 parked cars |
 | `citysim`, real-area maps | **Not ported** — use `--sim=classic` |
 | `aqaba` | Real-layout Aqaba reference district with textured buildings, modeled damage, six armed pickups, five armed figures and two parked cars (~407 × 399 m). Local/offline assets. [Sources, screenshots and measurements](worlds/aqaba_source/README.md) |
-| `aqaba_small` | Lighter crop of `aqaba` around the drone spawn (~160 × 132 m, ~233k triangles vs ~561k): nearby buildings at half the storeys, roads, the four pickups and five figures by the spawn, an S-400 radar truck (mast up) in the lot ~94 m west of the spawn with an S-400 launcher (tubes raised) parked beside it (both CC-BY-NC); three soldiers in tactical gear (CC-BY, decimated to ~21k triangles each) ~6 m west of the drone line; sky dome, warm sun + sky fill light, shadows on by default (`CATSWARM_GZ_SHADOWS=0` disables). Drones spawn in the open lot east of the old `aqaba` spawn (full-map ENU 74.11, -14.73), which is this world's origin/home (29.5248921, 35.0087145). Rebuild: `prepare_aqaba.py --crop 64 --height-scale 0.5 --sky --spawn 74.11 -14.73 layout.json layout_small.json`, then `author_aqaba.py -- --world aqaba_small --layout …/layout_small.json`. |
+| `aqaba_small` | Lighter crop of `aqaba` around the drone spawn (~160 × 132 m, ~248k triangles vs ~561k): nearby buildings at half the storeys, roads, no civilian vehicles; 60 lightweight street props (lamps, benches, bins, utility cabinets, desert planters, delivery crates, pallets, storage drums, dumpsters and cable spools); an S-400 radar truck (mast up, CC-BY-NC) ~66 m west and ~18 m north of the spawn with an S-400 launcher (tubes raised, CC-BY-NC) parked ~16 m south-east of it; five fighters posted around the air defenses; three soldiers in tactical gear (CC-BY, decimated to ~21k triangles each) in the lot further south-west, plus three more soldiers ~6 m west of the drone spawn; sky dome, warm sun + sky fill light, shadows off by default like every world (`CATSWARM_GZ_SHADOWS=1` enables). Drones spawn facing the air defenses (yaw toward the centre of the scene's `radars`) in the open lot east of the old `aqaba` spawn (full-map ENU 74.11, -14.73), which is this world's origin/home (29.5248921, 35.0087145). Rebuild from the bundled authored `layout_small.json` with `author_aqaba.py -- --world aqaba_small --layout …/layout_small.json`; see [authoring notes](worlds/aqaba_source/README.md#small-map-street-props) before re-cropping. |
 
 Select **Harmonic → Aqaba reference district** in the CatSwarm GUI, or run
 `./runSimNoeticMulti.sh --sim=harmonic --world=aqaba --num=4` from

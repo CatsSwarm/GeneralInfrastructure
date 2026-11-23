@@ -36,7 +36,7 @@ done
 
 num_vehicles=${NUM_VEHICLES:=3}
 world=${WORLD:=empty}
-vehicle_model=${VEHICLE_MODEL:=x500_flow}
+vehicle_model=${VEHICLE_MODEL:=x250_flow}
 
 # Harmonic worlds are PX4 SDF files unless CatSwarm ships a custom world under harmonic/worlds/.
 gz_world="default"
@@ -47,12 +47,13 @@ case "$world" in
 esac
 CATSWARM_GZ_WORLDS="${HERE}/worlds"
 
-# Only x500_flow (lidar + optical flow, like the Classic iris); gen_model.py builds each drone.
-# It runs on PX4's plain x500 airframe (4001, GPS on): the stock flow airframe 4021 starts the
+# x250_flow is the half-scale default; x500_flow remains available as a fallback.
+# Both run on PX4's plain x500 airframe (4001, GPS on): the stock flow airframe 4021 starts the
 # estimator with GPS disabled and a later .post cannot switch GNSS fusion on.
 case "$vehicle_model" in
-	x500_flow) autostart=4001 ;;
-	*) echo "ERROR: unsupported Harmonic model '$vehicle_model' (x500_flow)"; exit 1 ;;
+	x250_flow) autostart=4001; model_prefix=x250; default_spawn_z=0.13 ;;
+	x500_flow) autostart=4001; model_prefix=x500; default_spawn_z=0.83 ;;
+	*) echo "ERROR: unsupported Harmonic model '$vehicle_model' (x250_flow, x500_flow)"; exit 1 ;;
 esac
 
 declare -a positions_x positions_y positions_z
@@ -69,7 +70,7 @@ if [ -n "${POSITIONS_FILE}" ]; then
 		[[ -z "$x" || "$x" =~ ^# ]] && continue
 		positions_x[$line_num]=$x
 		positions_y[$line_num]=$y
-		positions_z[$line_num]=${z:-0.83}
+		positions_z[$line_num]=${z:-$default_spawn_z}
 		line_num=$((line_num + 1))
 	done < "${POSITIONS_FILE}"
 	# CitySim streets sit about 5 m above the origin; the pad file has no altitude.
@@ -91,26 +92,27 @@ fi
 # Shadows are off by default: each render sensor (lidar, flow camera, VIO camera) redraws
 # the scene including shadows, which held a power-capped laptop GPU at 5-25% real time
 # with four drones. CATSWARM_GZ_SHADOWS=1 restores them (GUI looks nicer, sim runs slower).
-# aqaba_small is light enough to keep its sun shadows on by default (CATSWARM_GZ_SHADOWS=0 disables).
+# aqaba_small too: with its shadows on the GUI alone pinned the GPU at 100% (RTF ~0.8).
 shadows=off
-default_shadows=0; [ "$world" = "aqaba_small" ] && default_shadows=1
-[ "${CATSWARM_GZ_SHADOWS:-$default_shadows}" = "1" ] && shadows=on
+[ "${CATSWARM_GZ_SHADOWS:-0}" = "1" ] && shadows=on
 
-pose_for() { # instance index (0-based) -> "x,y,z,0,0,0"
+spawn_yaws=()
+pose_for() { # instance index (0-based) -> "x,y,z,0,0,yaw"
 	local i=$1
 	if [ -n "${positions_x[$i]}" ]; then
-		echo "${positions_x[$i]},${positions_y[$i]},${positions_z[$i]},0,0,0"
+		echo "${positions_x[$i]},${positions_y[$i]},${positions_z[$i]},0,0,${spawn_yaws[$i]:-0}"
 	else
-		echo "0,$((3 * (i + 1))),0.83,0,0,0"
+		echo "0,$((3 * (i + 1))),${default_spawn_z},0,0,${spawn_yaws[$i]:-0}"
 	fi
 }
 
 scan_cars=1
 case "$world" in aqaba|aqaba_small) scan_cars=0 ;; esac
 if [ "$scan_cars" = 0 ]; then
+	# Second line: per-drone yaw facing the world's air defenses (aqaba_small), else 0.
 	home_values=$(python3 "${HERE}/aqaba_layout.py" --scene "${HERE}/worlds/${world}_scene.json" \
-		--positions "${POSITIONS_FILE:-}" --num "$num_vehicles" --home) || exit 2
-	read -r PX4_HOME_LAT PX4_HOME_LON PX4_HOME_ALT <<< "$home_values"
+		--positions "${POSITIONS_FILE:-}" --num "$num_vehicles" --home --yaws) || exit 2
+	{ read -r PX4_HOME_LAT PX4_HOME_LON PX4_HOME_ALT; read -r -a spawn_yaws; } <<< "$home_values"
 fi
 
 if [ -n "${CATSWARM_GZ_DRY_RUN:-}" ]; then
@@ -160,26 +162,27 @@ for _ in $(seq 1 120); do
 	sleep 1
 done
 echo "Gazebo world ready"
-python3 "${HERE}/collision_feedback.py" --world "${gz_world}" --num "${num_vehicles}" \
+python3 "${HERE}/collision_feedback.py" --world "${gz_world}" --num "${num_vehicles}" --model-prefix "${model_prefix}" \
 	>/tmp/collision_feedback.log 2>&1 &
 
 for ((n = 0; n < num_vehicles; n++)); do
 	N=$((n + 1))
 	pose="$(pose_for "$n")"
-	IFS=, read -r px py pz _ <<<"$pose"
-	sdf="/tmp/x500_${N}.sdf"
-	python3 "${HERE}/gen_model.py" "$N" "$sdf" || exit 1
-	echo "Spawning x500_${N} at ${px} ${py} ${pz}"
+	IFS=, read -r px py pz _ _ pyaw <<<"$pose"
+	read -r qz qw < <(awk -v y="$pyaw" 'BEGIN { printf "%.6f %.6f\n", sin(y / 2), cos(y / 2) }')
+	sdf="/tmp/${model_prefix}_${N}.sdf"
+	python3 "${HERE}/gen_model.py" "$N" "$sdf" "${model_prefix}" || exit 1
+	echo "Spawning ${model_prefix}_${N} at ${px} ${py} ${pz} yaw ${pyaw}"
 	# Spawn before PX4 boots so the sensors are already advertised (same reason as Classic).
 	gz service -s "/world/${gz_world}/create" --reqtype gz.msgs.EntityFactory --reptype gz.msgs.Boolean \
-		--timeout 10000 --req "sdf_filename: \"${sdf}\", name: \"x500_${N}\", pose: {position: {x: ${px}, y: ${py}, z: ${pz}}}" \
-		| grep -q "data: true" || { echo "ERROR: could not spawn x500_${N}"; exit 1; }
+		--timeout 10000 --req "sdf_filename: \"${sdf}\", name: \"${model_prefix}_${N}\", pose: {position: {x: ${px}, y: ${py}, z: ${pz}}, orientation: {z: ${qz}, w: ${qw}}}" \
+		| grep -q "data: true" || { echo "ERROR: could not spawn ${model_prefix}_${N}"; exit 1; }
 	sleep 2
 	wd="${build_path}/rootfs/${N}"
 	mkdir -p "$wd"
 	pushd "$wd" &>/dev/null || exit 1
 	echo "starting instance $N in $(pwd)"
-	PX4_GZ_STANDALONE=1 PX4_GZ_WORLD="${gz_world}" PX4_GZ_MODEL_NAME="x500_${N}" \
+	PX4_GZ_STANDALONE=1 PX4_GZ_WORLD="${gz_world}" PX4_GZ_MODEL_NAME="${model_prefix}_${N}" \
 		PX4_SYS_AUTOSTART="${autostart}" PX4_SIM_MODEL="gz_x500" \
 		"${build_path}/bin/px4" -i "$N" -d "${build_path}/etc" >out.log 2>err.log &
 	popd &>/dev/null || exit 1

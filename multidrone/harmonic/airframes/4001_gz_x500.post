@@ -44,6 +44,12 @@ param set SENS_FLOW_MAXR 2.5
 
 # CatSwarm takeoff (PX4 v1.17+): pad false-air + HTE starves thrust.
 param set MPC_USE_HTE 0
+# Hold altitude over the ground plane, not over roofs. Takeoff prep in zmq_commands_mavlink
+# writes EKF2_RNG_CTRL=1 (conditional), so cap where the lidar may become the height source
+# at PX4's 1 m minimum instead of 5 m. Above that it only feeds the terrain estimate.
+param set EKF2_RNG_A_HMAX 1.0
+# PX4's own altitude modes (failsafe hold, position) follow altitude, not terrain.
+param set MPC_ALT_MODE 0
 param set MPC_THR_HOVER 0.6
 param set COM_DISARM_LAND 0
 param set COM_DISARM_PRFLT 0

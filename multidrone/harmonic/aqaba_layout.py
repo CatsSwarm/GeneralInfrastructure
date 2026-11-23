@@ -104,6 +104,15 @@ def validate_positions(positions_path: Path | None, num_drones: int, scene_path:
         for j,(px,py,pz) in enumerate(poses[:i-1],1):
             if math.hypot(px-x,py-y)<1.2 and abs(pz-z)<.4:
                 raise ValueError(f'drone {i}: overlap with drone {j}')
+    return poses
+
+
+def spawn_yaw(scene: dict, x: float, y: float) -> float:
+    """Yaw (rad, ENU) facing the centre of the world's air defenses; 0 when it has none."""
+    radars=scene.get('radars') or []
+    if not radars: return 0
+    tx=sum(r['pose'][0] for r in radars)/len(radars); ty=sum(r['pose'][1] for r in radars)/len(radars)
+    return round(math.atan2(ty-y,tx-x),4)
 
 
 def main():
@@ -112,15 +121,17 @@ def main():
     parser.add_argument('--positions')
     parser.add_argument('--num',required=True,type=int)
     parser.add_argument('--home',action='store_true',help='Print the validated PX4 home values')
+    parser.add_argument('--yaws',action='store_true',help='Print each drone\'s spawn yaw (after --home)')
     args=parser.parse_args()
     try:
-        validate_positions(Path(args.positions) if args.positions else None,args.num,args.scene)
-        origin=_scene(args.scene)['origin']
+        poses=validate_positions(Path(args.positions) if args.positions else None,args.num,args.scene)
+        scene=_scene(args.scene); origin=scene['origin']
         home=[float(origin[k]) for k in ('lat','lon','alt_amsl')]
         for name,value in zip(('PX4_HOME_LAT','PX4_HOME_LON','PX4_HOME_ALT'),home):
             if name in os.environ and not math.isclose(float(os.environ[name]),value,rel_tol=0,abs_tol=1e-8):
                 raise ValueError(f'{name} conflicts with Aqaba world home ({value}); unset it or use the world value')
         if args.home:print(*home)
+        if args.yaws:print(*(spawn_yaw(scene,x,y) for x,y,_ in poses))
     except (ValueError,OSError) as exc: parser.error(str(exc))
 
 

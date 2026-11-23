@@ -320,7 +320,7 @@ def _listen_for_contacts(messages) -> None:
     threading.Event().wait()
 
 
-def run(world: str, drone_count: int) -> None:
+def run(world: str, drone_count: int, model_prefix: str = "x250") -> None:
     # Python subscription callbacks deadlock blocking service requests in the same process,
     # so contacts are received in a child process.
     context = multiprocessing.get_context("spawn")
@@ -340,7 +340,7 @@ def run(world: str, drone_count: int) -> None:
 
     node = Node()
     handled: set[str] = set()
-    drones = {f"x500_{number}" for number in range(1, drone_count + 1)}
+    drones = {f"{model_prefix}_{number}" for number in range(1, drone_count + 1)}
     effects: dict[str, float] = {}
     pending_kicks: dict[str, tuple[float, list[dict]]] = {}
     step_size = [DEFAULT_STEP_SIZE]
@@ -437,12 +437,13 @@ def main() -> None:
     parser.add_argument("--prepare-world", nargs=2, metavar=("SOURCE", "OUTPUT"))
     parser.add_argument("--world", default="default")
     parser.add_argument("--num", type=int, default=1)
+    parser.add_argument("--model-prefix", default="x250")
     args = parser.parse_args()
     if args.prepare_world:
         source, output = map(Path, args.prepare_world)
         output.write_text(prepare_world_sdf(source.read_text()), encoding="utf-8")
     else:
-        run(args.world, args.num)
+        run(args.world, args.num, args.model_prefix)
 
 
 if __name__ == "__main__":

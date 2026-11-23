@@ -6,6 +6,7 @@ PX4's x500 models are made of <include merge='true'> chains that cannot be edite
 after the fact, so this composes the same pieces into one model and then applies the
 CatSwarm changes:
 
+* x250 airframe: the x500 body, rotors, collisions, mass and motor dynamics at half scale
 * rangefinder: the x500_flow lidar with Classic's 2 cm minimum / 35 m maximum
 * optical flow: PX4's optical_flow + LW20 models, kept as includes
 * VIO camera (optional): 640x640 @ 30 Hz, 60 deg, 10 cm forward, pitch from CATSWARM_VIO_PITCH
@@ -13,7 +14,7 @@ CatSwarm changes:
 
 Usage (env: CATSWARM_VIO_CAM, CATSWARM_YOLO_DET, CATSWARM_VIO_PITCH as for Classic;
 CATSWARM_GZ_SENSOR_HZ lowers lidar/flow render rate on weak GPUs, default 20):
-    gen_model.py <instance_n> <out.sdf>      # models dir from $PX4_GZ_MODELS
+    gen_model.py <instance_n> <out.sdf> [x250|x500]  # models dir from $PX4_GZ_MODELS
 """
 from __future__ import annotations
 
@@ -39,6 +40,7 @@ LIDAR_MAX_M = 35.0
 # Classic ran lidar and flow at 20 Hz. Every render sensor costs a full render pass, and
 # PX4's 50 Hz default left a laptop GPU at ~10% real time with four drones.
 SENSOR_HZ = 20
+AIRFRAME_SCALES = {"x250": 0.5, "x500": 1.0}
 # PX4's own optical-flow sensor type; the unbound "gz:" prefix is not valid XML for ElementTree.
 _GZ_ATTR, _GZ_ATTR_SAFE = "gz:type=", "gz_type_="
 COLOURED_VISUALS = ("base_link_visual", "5010_motor_base_0", "5010_motor_base_1", "5010_motor_base_2", "5010_motor_base_3")
@@ -75,6 +77,59 @@ def _is_x500_include(el: ET.Element) -> bool:
     return el.tag == "include" and uri in ("x500", "model://x500", "model://x500_base")
 
 
+def _scale_values(element: ET.Element | None, factor: float) -> None:
+    if element is not None and element.text:
+        element.text = " ".join(f"{float(value) * factor:.12g}" for value in element.text.split())
+
+
+def _scale_pose(element: ET.Element | None, factor: float) -> None:
+    if element is None or not element.text:
+        return
+    values = element.text.split()
+    values[:3] = [f"{float(value) * factor:.12g}" for value in values[:3]]
+    element.text = " ".join(values)
+
+
+def _scale_geometry(geometry: ET.Element, factor: float) -> None:
+    _scale_values(geometry.find("mesh/scale"), factor)
+    _scale_values(geometry.find("box/size"), factor)
+    _scale_values(geometry.find("plane/size"), factor)
+    for path in ("cylinder/radius", "cylinder/length", "sphere/radius"):
+        _scale_values(geometry.find(path), factor)
+
+
+def _scale_airframe(model: ET.Element, factor: float) -> None:
+    if factor == 1:
+        return
+
+    for link in model.findall("link"):
+        _scale_pose(link.find("pose"), factor)
+        # Sensor links move in with the frame, so their housings must shrink too: an
+        # unscaled optical-flow box ended up 2 cm under the lidar and blinded it (-inf).
+        for part in link.findall("visual") + link.findall("collision"):
+            _scale_pose(part.find("pose"), factor)
+            geometry = part.find("geometry")
+            if geometry is not None:
+                _scale_geometry(geometry, factor)
+        if link.get("name") != "base_link" and not link.get("name", "").startswith("rotor_"):
+            continue
+        inertial = link.find("inertial")
+        if inertial is not None:
+            _scale_pose(inertial.find("pose"), factor)
+            _scale_values(inertial.find("mass"), factor ** 3)
+            for name in ("ixx", "ixy", "ixz", "iyy", "iyz", "izz"):
+                _scale_values(inertial.find(f"inertia/{name}"), factor ** 5)
+
+    for joint in model.findall("joint"):
+        _scale_pose(joint.find("pose"), factor)
+
+    for plugin in model.findall("plugin"):
+        _scale_values(plugin.find("motorConstant"), factor ** 3)
+        _scale_values(plugin.find("momentConstant"), factor)
+        _scale_values(plugin.find("rotorDragCoefficient"), factor ** 3)
+        _scale_values(plugin.find("rollingMomentCoefficient"), factor ** 5)
+
+
 def _paint(model: ET.Element, instance_n: int) -> None:
     r, g, b, a = rgba_for_instance(instance_n)
     colour = f"{r:.6f} {g:.6f} {b:.6f} {a:.6f}"
@@ -90,10 +145,18 @@ def _paint(model: ET.Element, instance_n: int) -> None:
 
 
 def build_model_sdf(
-    instance_n: int, models_dir: Path, *, camera: bool, pitch_deg: float, sensor_hz: int = SENSOR_HZ
+    instance_n: int,
+    models_dir: Path,
+    *,
+    camera: bool,
+    pitch_deg: float,
+    sensor_hz: int = SENSOR_HZ,
+    airframe: str = "x250",
 ) -> str:
+    if airframe not in AIRFRAME_SCALES:
+        raise ValueError(f"unsupported airframe {airframe!r}; want one of {tuple(AIRFRAME_SCALES)}")
     models_dir = Path(models_dir)
-    model = ET.Element("model", name=f"x500_{instance_n}")
+    model = ET.Element("model", name=f"{airframe}_{instance_n}")
     for child in _load(models_dir, "x500_base"):
         model.append(copy.deepcopy(child))
     for child in _load(models_dir, "x500"):
@@ -111,6 +174,8 @@ def build_model_sdf(
             model.append(link)
             continue
         model.append(copy.deepcopy(child))
+
+    _scale_airframe(model, AIRFRAME_SCALES[airframe])
 
     for name in ("lidar", "flow_camera", "optical_flow"):
         sensor = model.find(f".//sensor[@name='{name}']")
@@ -140,9 +205,10 @@ def build_model_sdf(
 
 
 def main() -> None:
-    if len(sys.argv) != 3:
-        raise SystemExit(f"usage: {sys.argv[0]} <instance_n> <out.sdf>")
+    if len(sys.argv) not in (3, 4):
+        raise SystemExit(f"usage: {sys.argv[0]} <instance_n> <out.sdf> [x250|x500]")
     n = int(sys.argv[1])
+    airframe = sys.argv[3] if len(sys.argv) == 4 else "x250"
     models = os.environ.get("PX4_GZ_MODELS")
     if not models:
         raise SystemExit("gen_model: PX4_GZ_MODELS is not set (source gz_env.sh first)")
@@ -151,9 +217,11 @@ def main() -> None:
     if hz < 1:
         raise SystemExit(f"gen_model: CATSWARM_GZ_SENSOR_HZ must be >= 1, got {hz}")
     Path(sys.argv[2]).write_text(
-        build_model_sdf(n, Path(models), camera=cam, pitch_deg=resolve_vio_pitch(), sensor_hz=hz)
+        build_model_sdf(
+            n, Path(models), camera=cam, pitch_deg=resolve_vio_pitch(), sensor_hz=hz, airframe=airframe
+        )
     )
-    print(f"gen_model: x500_{n} camera={'on' if cam else 'off'} -> {sys.argv[2]}")
+    print(f"gen_model: {airframe}_{n} camera={'on' if cam else 'off'} -> {sys.argv[2]}")
 
 
 if __name__ == "__main__":
