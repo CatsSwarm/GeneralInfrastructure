@@ -119,7 +119,7 @@ def test_invalid_mode_rejected():
         resolve_of_mode("bogus")
 
 
-def test_yolo_det_renders_camera_on_drone_1_only(tmp_path: Path, monkeypatch):
+def test_yolo_det_renders_camera_on_drones_1_and_2(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("CATSWARM_YOLO_DET", "1")
     drone1 = _write(tmp_path, BARE_IRIS)
     inject(drone1, instance_n=1)
@@ -128,9 +128,13 @@ def test_yolo_det_renders_camera_on_drone_1_only(tmp_path: Path, monkeypatch):
     drone2.write_text(BARE_IRIS, encoding="utf-8")
     inject(drone2, instance_n=2)
     text2 = drone2.read_text(encoding="utf-8")
-    assert 'name="vio_cam_pitch"' not in text2
+    assert 'name="vio_cam_pitch"' in text2
     assert 'name="lidar_joint"' in text2
     assert MOCKUP_PLUGIN_SO in text2
+    drone3 = tmp_path / "iris_3.sdf"
+    drone3.write_text(BARE_IRIS, encoding="utf-8")
+    inject(drone3, instance_n=3)
+    assert 'name="vio_cam_pitch"' not in drone3.read_text(encoding="utf-8")
 
 
 def test_camera_stays_on_other_iris_without_yolo_det(tmp_path: Path, monkeypatch):
@@ -202,4 +206,3 @@ def test_vio_cam_off_skips_camera_keeps_of_lidar(tmp_path: Path, monkeypatch):
     assert 'name="vio_cam"' not in text
     assert 'name="lidar_joint"' in text
     assert MOCKUP_PLUGIN_SO in text
-

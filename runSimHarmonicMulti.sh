@@ -54,10 +54,10 @@ while [[ $# -gt 0 ]]; do
             echo "  --vio-cam=0|1, --vio-cam 0|1  VIO camera + vio_cam_tcp_gz (default: 1)"
             echo "  --vio-pitch=DEG, --vio-pitch DEG  FRD camera pitch degrees [-90, 0] baked into the model (default: -90)"
             echo "  Env CATSWARM_YOLO_DET=0|1     Open the Drone 1 camera window with YOLO boxes; only drone 1 gets a camera (default: 1)"
-            echo "  Env CATSWARM_YOLO_WEIGHTS     Default: multidrone/weights/visdrone_yolo11s.pt"
+            echo "  Env CATSWARM_YOLO_WEIGHTS     Default: multidrone/weights/aqaba_yolo11s.pt if built (yolo_train/), else visdrone_yolo11s.pt"
             echo "  Env CATSWARM_YOLO_DEVICE=auto|cpu|cuda:0; CATSWARM_YOLO_HZ=10 (detection cap)"
             echo "  GPU runtime: bash multidrone/setup_yolo_gpu.sh (does not change flight/RL Python)"
-            echo "  Env CATSWARM_GZ_SHADOWS=0|1   Gazebo shadows; off keeps real time on a laptop GPU (default: 0; 1 for aqaba_small)"
+            echo "  Env CATSWARM_GZ_SHADOWS=0|1   Gazebo shadows; off keeps real time on a laptop GPU (default: 0)"
             echo "  Env CATSWARM_GZ_SENSOR_HZ=N   Lidar/optical-flow render rate; lower on a weak GPU (default: 20)"
             echo "  Env CATSWARM_SIM_GPU=auto|on|off  NVIDIA GPU for Gazebo in Docker (default: auto)"
             echo "  Env CATSWARM_HARMONIC_IMAGE   Image to run (default: px4-harmonic-sim:latest)"
@@ -145,7 +145,7 @@ if [ "${CATSWARM_YOLO_DET:-1}" = "1" ]; then
         python3 -c "import sys; sys.path.insert(0, '${SCRIPT_DIR}/multidrone'); from yolo_config import DEFAULT_YOLO_WEIGHTS; print(DEFAULT_YOLO_WEIGHTS)"
     )"
     export CATSWARM_YOLO_WEIGHTS="${CATSWARM_YOLO_WEIGHTS:-${_default_yolo_weights}}"
-    echo "Starting drone 1 camera + YOLO (visdrone-yolo11s). Weights: ${CATSWARM_YOLO_WEIGHTS}"
+    echo "Starting drone 1 camera + YOLO. Weights: ${CATSWARM_YOLO_WEIGHTS}"
     echo "  Log: /tmp/yolo_det_bridge.log"
     # System python3 has no cv2/ultralytics; use the project venv like the Classic launcher.
     bash "${SCRIPT_DIR}/multidrone/run_yolo.sh" \

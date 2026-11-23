@@ -11,6 +11,9 @@ from yolo_det_bridge import (  # noqa: E402
     DRONE1_DET_PORT,
     DRONE1_IMAGE_TOPIC,
     DRONE1_JPEG_URL,
+    DRONE2_JPEG_URL,
+    DRONE2_WINDOW_NAME,
+    DRONE_PREVIEW_BGR,
     PREVIEW_HZ,
     WINDOW_NAME,
     YOLO_IMGSZ,
@@ -18,16 +21,21 @@ from yolo_det_bridge import (  # noqa: E402
     boxes_from_rows,
     frame_payload,
 )
-from yolo_config import HF_YOLO_REPO_ID  # noqa: E402
+from yolo_config import AQABA_YOLO_WEIGHTS, HF_YOLO_REPO_ID  # noqa: E402
 
 
 def test_project_default_yolo():
     assert HF_YOLO_REPO_ID == "dronefreak/visdrone-yolo11s"
-    assert YOLO_WEIGHTS.endswith("visdrone_yolo11s.pt")
+    # The Aqaba fine-tune is the default when present; the stock VisDrone model otherwise.
+    expected = "aqaba_yolo11s.pt" if AQABA_YOLO_WEIGHTS.is_file() else "visdrone_yolo11s.pt"
+    assert YOLO_WEIGHTS.endswith(expected)
     assert DRONE1_IMAGE_TOPIC == "/iris_1/vio_cam/image_raw"
     assert DRONE1_JPEG_URL == "http://127.0.0.1:5700"
+    assert DRONE2_JPEG_URL == "http://127.0.0.1:5701"
     assert DRONE1_DET_PORT == 7753
     assert WINDOW_NAME == "Drone 1 camera"
+    assert DRONE2_WINDOW_NAME == "Drone 2 camera"
+    assert DRONE_PREVIEW_BGR[1] != DRONE_PREVIEW_BGR[2]
     assert YOLO_IMGSZ == 640
     assert PREVIEW_HZ == 30
 
@@ -233,3 +241,25 @@ def test_latest_frame_detector_caps_new_publications_without_republishing_stale_
     bridge._detect_latest(object(), object(), state, threading.Lock(), IdleStop(), device="cuda:0", detect_hz=10.)
     assert publications == [0]
     assert len(starts) == 1
+
+
+def test_preview_style_marks_people_red_and_trucks_as_air_defense():
+    from yolo_det_bridge import box_style
+
+    assert box_style("pedestrian") == ("human", (0, 0, 230))
+    assert box_style("people")[1] == box_style("person")[1] == (0, 0, 230)
+    assert box_style("truck") == ("Air defense", (0, 220, 0))
+    assert box_style("human") == ("Human", (0, 0, 230))
+
+
+def test_preview_draws_only_air_defense_and_human_boxes():
+    import numpy as np
+    from yolo_det_bridge import draw_boxes
+
+    def box(class_id, x):
+        return {"class_id": class_id, "score": 0.9, "x1": x, "y1": 10, "x2": x + 20, "y2": 30}
+
+    blank = np.zeros((64, 200, 3), dtype=np.uint8)
+    assert not draw_boxes(blank, [box("pedestrian", 10), box("car", 50)]).any()
+    for class_id in ("truck", "air_defense_radar", "air_defense_launcher", "human"):
+        assert draw_boxes(blank, [box(class_id, 90)]).any()

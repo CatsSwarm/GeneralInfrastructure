@@ -340,7 +340,7 @@ if [ "${CATSWARM_YOLO_DET:-1}" = "1" ]; then
 	else
 		echo "WARNING: $SPAWN_CARS missing — no Gazebo cars"
 	fi
-	echo "Drone 1 camera with boxes is the host window '${WINDOW_NAME:-Drone 1 camera}' (not inside this container)."
+	echo "Drone 1 and Drone 2 cameras open as labeled, fleet-colored host windows (not inside this container)."
 fi
 
 echo "Starting gazebo client"

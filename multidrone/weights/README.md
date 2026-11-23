@@ -15,3 +15,5 @@ huggingface-cli download dronefreak/visdrone-yolo11s best.pt \
 Override path: `CATSWARM_YOLO_WEIGHTS=/path/to/model.pt`.
 
 Legacy **`visdrone_yolov8m.pt`** is not used by the bridge anymore.
+
+**`aqaba_yolo11s.pt`** (~19 MB, tracked) is the default: the stock model fine-tuned on the Aqaba sim assets: `air_defense_radar`, `air_defense_launcher`, `human`. It has no `car` class. Build it with [../yolo_train/](../yolo_train/README.md). Without it, the bridge falls back to `visdrone_yolo11s.pt`.

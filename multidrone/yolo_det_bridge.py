@@ -22,11 +22,17 @@ from yolo_config import (
 
 DRONE1_IMAGE_TOPIC = "/iris_1/vio_cam/image_raw"
 DRONE1_JPEG_URL = "http://127.0.0.1:5700"
+DRONE2_JPEG_URL = "http://127.0.0.1:5701"
 DRONE1_DET_PORT = 7753
 DETECTION_TOPIC = b"DETECTION_FRAME"
 WINDOW_NAME = "Drone 1 camera"
+DRONE2_WINDOW_NAME = "Drone 2 camera"
 YOLO_WEIGHTS = str(DEFAULT_YOLO_WEIGHTS)
 PREVIEW_HZ = 30
+DRONE_PREVIEW_BGR = {
+    1: (0, 45, 255),   # #FF2D00
+    2: (255, 140, 0),  # #008CFF
+}
 
 
 def positive_hz(raw: str) -> float:
@@ -93,26 +99,45 @@ def boxes_from_result(result) -> list[dict]:
     return boxes_from_rows(xyxy, conf, cls, ids, result.names)
 
 
+PEOPLE_CLASSES = {"person", "pedestrian", "people", "human"}
+DISPLAY_LABELS = {"truck": "Air defense", "pedestrian": "human", "human": "Human",
+                  "air_defense_radar": "Air defense radar", "air_defense_launcher": "Air defense launcher"}  # display only; published class_id stays the detector's
+# Only these are drawn in the preview. VisDrone "truck" stands in for air defenses with the
+# stock model; the aqaba model (yolo_train/) has the air-defense classes and "human".
+DISPLAY_CLASSES = {"truck", "air_defense_radar", "air_defense_launcher", "human"}
+PEOPLE_BGR = (0, 0, 230)
+DEFAULT_BGR = (0, 220, 0)
+
+
+def box_style(class_id: str) -> tuple[str, tuple[int, int, int]]:
+    """Preview label and BGR colour: people red, everything else (trucks = air defenses) green."""
+    colour = PEOPLE_BGR if class_id in PEOPLE_CLASSES else DEFAULT_BGR
+    return DISPLAY_LABELS.get(class_id, class_id), colour
+
+
 def draw_boxes(image, boxes: list[dict]):
-    """Green rectangle and label on a BGR image. Returns a copy."""
+    """Coloured rectangle and label for air-defense boxes on a BGR image. Returns a copy."""
     import cv2
 
     out = image.copy()
     for box in boxes:
+        if box["class_id"] not in DISPLAY_CLASSES:
+            continue
+        name, colour = box_style(box["class_id"])
         x1 = int(round(box["x1"]))
         y1 = int(round(box["y1"]))
         x2 = int(round(box["x2"]))
         y2 = int(round(box["y2"]))
-        cv2.rectangle(out, (x1, y1), (x2, y2), (0, 220, 0), 2)
-        label = f"{box['class_id']} {float(box['score']):.2f}"
+        cv2.rectangle(out, (x1, y1), (x2, y2), colour, 2)
+        label = f"{name} {float(box['score']):.2f}"
         cv2.putText(
             out, label, (x1, max(12, y1 - 4)),
-            cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 220, 0), 1, cv2.LINE_AA,
+            cv2.FONT_HERSHEY_SIMPLEX, 0.4, colour, 1, cv2.LINE_AA,
         )
     return out
 
 
-def fetch_jpeg(url: str):
+def fetch_jpeg(url: str, timeout: float = 2.0):
     """One camera JPEG from vio_cam_tcp. None when the sim camera is not up yet."""
     import urllib.error
     import urllib.request
@@ -121,7 +146,7 @@ def fetch_jpeg(url: str):
     import numpy as np
 
     try:
-        with urllib.request.urlopen(url, timeout=2) as resp:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
             data = resp.read()
     except (urllib.error.URLError, TimeoutError, OSError):
         return None
@@ -131,11 +156,26 @@ def fetch_jpeg(url: str):
     return frame
 
 
-def show_frame(image) -> bool:
+def label_drone_preview(image, drone_id: int):
+    """Add the fleet colour and drone name to a desktop camera preview."""
+    import cv2
+
+    out = image.copy()
+    colour = DRONE_PREVIEW_BGR.get(drone_id, (255, 255, 255))
+    cv2.rectangle(out, (0, 0), (out.shape[1] - 1, out.shape[0] - 1), colour, 5)
+    cv2.rectangle(out, (0, 0), (155, 34), colour, -1)
+    cv2.putText(
+        out, f"DRONE {drone_id}", (10, 24),
+        cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2, cv2.LINE_AA,
+    )
+    return out
+
+
+def show_frame(image, window_name: str = WINDOW_NAME) -> bool:
     """Open the desktop window. False when this OpenCV build cannot show one."""
     import cv2
 
-    cv2.imshow(WINDOW_NAME, image)
+    cv2.imshow(window_name, image)
     cv2.waitKey(1)
     return True
 
@@ -176,9 +216,10 @@ def _publish_boxes(sock, frame_id: int, boxes: list[dict]) -> int:
     return frame_id
 
 
-def _show(image, boxes: list[dict]) -> None:
+def _show(image, boxes: list[dict], drone_id: int = 1,
+          window_name: str = WINDOW_NAME) -> None:
     try:
-        show_frame(draw_boxes(image, boxes))
+        show_frame(label_drone_preview(draw_boxes(image, boxes), drone_id), window_name)
     except Exception as exc:
         print(f"yolo_det_bridge: camera window failed: {exc}", flush=True)
 
@@ -212,7 +253,8 @@ def _detect_latest(model, sock, state, lock, stop, *, device: str, detect_hz: fl
         stop.wait(max(0.0, 1.0 / detect_hz - (time.monotonic() - started)))
 
 
-def run_jpeg(url: str, weights_path: str, *, device: str, detect_hz: float) -> None:
+def run_jpeg(url: str, weights_path: str, *, device: str, detect_hz: float,
+             drone2_url: str = DRONE2_JPEG_URL) -> None:
     from ultralytics import YOLO
 
     print(
@@ -253,6 +295,9 @@ def run_jpeg(url: str, weights_path: str, *, device: str, detect_hz: float) -> N
                 state["seq"] += 1
                 boxes = list(state["boxes"])
             _show(nxt, boxes)
+            drone2 = fetch_jpeg(drone2_url, timeout=0.1)
+            if drone2 is not None:
+                _show(drone2, [], 2, DRONE2_WINDOW_NAME)
             time.sleep(max(0.0, 1.0 / PREVIEW_HZ - (time.monotonic() - started)))
     finally:
         stop.set()
@@ -319,9 +364,14 @@ def main() -> None:
         help="Drone 1 color preview (vio_cam_tcp). This is the host-side default.",
     )
     parser.add_argument(
+        "--drone2-jpeg-url",
+        default=DRONE2_JPEG_URL,
+        help="Drone 2 color preview shown in a second desktop window.",
+    )
+    parser.add_argument(
         "--weights",
         default=None,
-        help=f"Ultralytics .pt (default: {DEFAULT_YOLO_WEIGHTS.name}, HF dronefreak/visdrone-yolo11s).",
+        help=f"Ultralytics .pt (default: {DEFAULT_YOLO_WEIGHTS.name}; aqaba_yolo11s.pt when built, else VisDrone).",
     )
     parser.add_argument(
         "--ros",
@@ -353,7 +403,10 @@ def main() -> None:
     if args.ros:
         run_ros(weights_path, device=device, detect_hz=args.detect_hz)
     else:
-        run_jpeg(args.jpeg_url, weights_path, device=device, detect_hz=args.detect_hz)
+        run_jpeg(
+            args.jpeg_url, weights_path, device=device, detect_hz=args.detect_hz,
+            drone2_url=args.drone2_jpeg_url,
+        )
 
 
 if __name__ == "__main__":

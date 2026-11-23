@@ -87,7 +87,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --vio-cam=0|1, --vio-cam 0|1  Inject Gazebo VIO camera + vio_cam_tcp (default: 1)"
             echo "  --vio-pitch=DEG, --vio-pitch DEG  FRD camera pitch degrees [-90, 0] baked into iris SDF (default: -90)"
             echo "  Env CATSWARM_YOLO_DET=0|1     Spawn scan cars and open the Drone 1 camera window (default: 1)"
-            echo "  Env CATSWARM_YOLO_WEIGHTS     Default: multidrone/weights/visdrone_yolo11s.pt (HF dronefreak/visdrone-yolo11s)"
+            echo "  Env CATSWARM_YOLO_WEIGHTS     Default: multidrone/weights/aqaba_yolo11s.pt if built (yolo_train/), else visdrone_yolo11s.pt"
             echo "  Env CATSWARM_YOLO_DEVICE=auto|cpu|cuda:0; CATSWARM_YOLO_HZ=10 (detection cap)"
             echo "  GPU runtime: bash multidrone/setup_yolo_gpu.sh (does not change flight/RL Python)"
             echo "  Env CATSWARM_SIM_GPU=auto|on|off  NVIDIA GPU for Gazebo in Docker (default: auto)"
@@ -295,7 +295,7 @@ if [ "${CATSWARM_YOLO_DET:-1}" = "1" ]; then
         python3 -c "import sys; sys.path.insert(0, '${SCRIPT_DIR}/multidrone'); from yolo_config import DEFAULT_YOLO_WEIGHTS; print(DEFAULT_YOLO_WEIGHTS)"
     )"
     export CATSWARM_YOLO_WEIGHTS="${CATSWARM_YOLO_WEIGHTS:-${_default_yolo_weights}}"
-    echo "Starting drone 1 camera + YOLO (visdrone-yolo11s). Weights: ${CATSWARM_YOLO_WEIGHTS}"
+    echo "Starting drone 1 camera + YOLO. Weights: ${CATSWARM_YOLO_WEIGHTS}"
     echo "  Log: /tmp/yolo_det_bridge.log"
     # System python3 has no cv2/ultralytics; use the project venv like hardware_adapter_multi.sh.
     bash "${SCRIPT_DIR}/multidrone/run_yolo.sh" \

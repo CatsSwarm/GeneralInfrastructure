@@ -1,6 +1,9 @@
 """Project default YOLO for area-scan sim detection.
 
-Model: https://huggingface.co/dronefreak/visdrone-yolo11s (VisDrone YOLO11s, ``best.pt``).
+Default: ``weights/aqaba_yolo11s.pt``, VisDrone YOLO11s fine-tuned on the Aqaba
+sim assets (air_defense_radar, air_defense_launcher, human; see yolo_train/).
+Falls back to the stock https://huggingface.co/dronefreak/visdrone-yolo11s
+(``best.pt``) when the Aqaba model has not been built.
 """
 from __future__ import annotations
 
@@ -12,7 +15,9 @@ MULTIDRONE_DIR = Path(__file__).resolve().parent
 HF_YOLO_REPO_ID = "dronefreak/visdrone-yolo11s"
 HF_YOLO_FILENAME = "best.pt"
 HF_YOLO_URL = f"https://huggingface.co/{HF_YOLO_REPO_ID}"
-DEFAULT_YOLO_WEIGHTS = MULTIDRONE_DIR / "weights" / "visdrone_yolo11s.pt"
+VISDRONE_YOLO_WEIGHTS = MULTIDRONE_DIR / "weights" / "visdrone_yolo11s.pt"
+AQABA_YOLO_WEIGHTS = MULTIDRONE_DIR / "weights" / "aqaba_yolo11s.pt"
+DEFAULT_YOLO_WEIGHTS = AQABA_YOLO_WEIGHTS if AQABA_YOLO_WEIGHTS.is_file() else VISDRONE_YOLO_WEIGHTS
 YOLO_IMGSZ = 640
 ENV_YOLO_WEIGHTS = "CATSWARM_YOLO_WEIGHTS"
 
@@ -22,7 +27,7 @@ def default_yolo_weights_path() -> Path:
 
 
 def download_default_weights(dest: Path | None = None) -> Path:
-    target = (dest or DEFAULT_YOLO_WEIGHTS).expanduser()
+    target = (dest or VISDRONE_YOLO_WEIGHTS).expanduser()
     try:
         from huggingface_hub import hf_hub_download
     except ImportError as exc:
@@ -47,7 +52,7 @@ def resolve_yolo_weights(explicit: str | None = None, *, allow_download: bool = 
     path = Path(raw).expanduser() if raw else DEFAULT_YOLO_WEIGHTS
     if path.is_file():
         return str(path.resolve())
-    if allow_download and not raw and path.resolve() == DEFAULT_YOLO_WEIGHTS.resolve():
+    if allow_download and not raw and path.resolve() == VISDRONE_YOLO_WEIGHTS.resolve():
         return str(download_default_weights(path))
     raise SystemExit(
         f"yolo: weights not found: {path} (project default: {DEFAULT_YOLO_WEIGHTS}, HF {HF_YOLO_REPO_ID})"

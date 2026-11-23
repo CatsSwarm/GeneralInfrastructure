@@ -176,10 +176,10 @@ def yolo_det_requested() -> bool:
 
 
 def vio_cam_enabled_for_instance(instance_n: int | None) -> bool:
-    """Rendered camera. With CATSWARM_YOLO_DET, only iris 1 gets one."""
+    """Rendered camera. YOLO mode keeps cameras on drones 1 and 2."""
     if not resolve_vio_cam():
         return False
-    if yolo_det_requested() and instance_n is not None and int(instance_n) != 1:
+    if yolo_det_requested() and instance_n is not None and int(instance_n) not in (1, 2):
         return False
     return True
 
