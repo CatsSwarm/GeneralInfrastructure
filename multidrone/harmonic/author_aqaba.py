@@ -25,7 +25,7 @@ PALETTE = {'concrete': (.53,.50,.44), 'asphalt': (.8,.8,.8), 'sand': (.86,.80,.6
            'rubble': (.66,.62,.55), 'trim': (.58,.56,.51), 'dark': (.055,.058,.06),
            'glass': (.095,.16,.19), 'rubber': (.035,.032,.029), 'steel': (.27,.29,.29),
            'chrome': (.63,.65,.65), 'paint': (.68,.64,.50), 'red': (.38,.035,.02),
-           'lamp': (.84,.79,.63), 'wood': (.24,.16,.09), 'awning': (.31,.35,.29),
+           'lamp': (.84,.79,.63), 'wood': (.24,.16,.09), 'awning': (.31,.35,.29), 'foliage': (.23,.29,.15),
            'roadpaint': (.71,.68,.57), 'roof': (.48,.46,.41), 'ground': (1,1,1), 'ruined': (.8,.78,.73),
            'fighter': (1,1,1), 'pistol': (1,1,1), 's400_wheel': (1,1,1), 's400_body1': (1,1,1),
            's400_glass': (1,1,1), 's400_body2': (1,1,1), 's400sam_truck': (1,1,1), 's400sam_rockets': (1,1,1),
@@ -333,6 +333,103 @@ def export_model(folder, name, batches, colliders, district='aqaba_district'):
     return triangles,len(visuals)
 
 
+def street_prop(kind):
+    """Original low-poly street furniture, in metres with its base at z=0."""
+    parts=defaultdict(Part)
+    if kind=='lamp':
+        parts['concrete'].box((0,0,.09),(.38,.38,.18))
+        parts['steel'].tube((0,0,.18),(0,0,4.9),.065,12,r2=.04)
+        parts['steel'].tube((0,0,4.85),(.36,0,5.08),.04,10)
+        parts['dark'].box((.36,0,5.10),(.9,.38,.12))
+        parts['lamp'].box((.36,0,5.033),(.74,.27,.014))
+    elif kind=='bench':
+        for x in (-.68,.68):
+            parts['steel'].box((x,0,.24),(.08,.58,.48))
+            parts['steel'].box((x,.25,.65),(.06,.06,.65))
+        for y in (-.22,-.07,.08,.23):
+            parts['wood'].box((0,y,.49),(1.8,.12,.065))
+        for z in (.68,.85):
+            parts['wood'].box((0,.26,z),(1.8,.065,.13))
+    elif kind=='bin':
+        parts['dark'].box((0,0,.08),(.44,.44,.16))
+        parts['awning'].box((0,0,.48),(.52,.48,.72))
+        parts['dark'].box((0,-.246,.76),(.34,.012,.16))
+        parts['steel'].box((0,0,.91),(.58,.54,.08))
+        for x in (-.28,.28):
+            parts['steel'].tube((x,0,.66),(x,0,.80),.025,8)
+    elif kind=='cabinet':
+        parts['concrete'].box((0,0,.10),(1.1,.65,.20))
+        parts['steel'].box((0,0,.81),(.94,.49,1.22))
+        parts['trim'].box((0,0,1.45),(1.04,.59,.06))
+        for x in (-.235,.235):
+            parts['dark'].box((x,-.25,.84),(.445,.012,1.08))
+            parts['steel'].box((x,-.26,.84),(.42,.014,1.05))
+            parts['dark'].box((x+.12,-.275,.86),(.025,.025,.13))
+            for z in (.45,.52,.59):
+                parts['dark'].box((x,-.273,z),(.30,.012,.018))
+    elif kind=='planter':
+        for sign in (-1,1):
+            parts['concrete'].box((sign*.45,0,.25),(.12,1.02,.50))
+            parts['concrete'].box((0,sign*.45,.25),(.78,.12,.50))
+        parts['sand'].box((0,0,.41),(.78,.78,.08))
+        for i in range(14):
+            angle=i*math.tau/14
+            co,si=math.cos(angle),math.sin(angle)
+            reach=.58 if i%2 else .72
+            leaf=[(0,0,.45),(.32*co-.08*si,.32*si+.08*co,1.0),
+                  (reach*co,reach*si,1.12 if i%2 else .82),
+                  (.32*co+.08*si,.32*si-.08*co,1.0)]
+            parts['foliage'].quad(leaf);parts['foliage'].quad(leaf[::-1])
+    elif kind=='drums':
+        for x,y in ((-.38,-.12),(.38,.12)):
+            parts['awning'].tube((x,y,.02),(x,y,.88),.29,16)
+            for z in (0,.22,.65,.88):
+                parts['steel' if z in (.22,.65) else 'dark'].tube(
+                    (x,y,z),(x,y,z+.02),.305,12)
+            parts['dark'].tube((x+.15,y,.88),(x+.15,y,.905),.035,8)
+    elif kind=='dumpster':
+        for x in (-.68,.68):
+            for y in (-.34,.34):
+                parts['dark'].tube((x,y-.055,.11),(x,y+.055,.11),.11,12)
+                parts['steel'].box((x,y,.20),(.08,.08,.18))
+        parts['awning'].box((0,0,.68),(1.8,.92,.86))
+        parts['steel'].box((0,0,1.10),(1.86,.98,.06))
+        parts['dark'].box((0,0,1.17),(1.94,1.04,.08))
+        for x in (-.72,-.36,0,.36,.72):
+            parts['awning'].box((x,0,1.225),(.05,.94,.03))
+        for x in (-.96,.96):
+            parts['steel'].tube((x,-.20,.85),(x,.20,.85),.025,8)
+    elif kind=='spool':
+        for z in (0,.78):
+            parts['wood'].tube((0,0,z),(0,0,z+.08),.58,20)
+        parts['dark'].tube((0,0,.08),(0,0,.78),.43,20)
+        for z in (.18,.32,.46,.60,.74):
+            parts['steel'].tube((0,0,z),(0,0,z+.012),.435,16)
+        parts['dark'].tube((0,0,.86),(0,0,.87),.07,8)
+        for i in range(6):
+            angle=i*math.tau/6;x,y=.46*math.cos(angle),.46*math.sin(angle)
+            parts['steel'].tube((x,y,.86),(x,y,.875),.018,6)
+    elif kind in ('pallets','crates'):
+        for z in (.0,.17):
+            for x in (-.48,0,.48):
+                parts['wood'].box((x,0,z+.065),(.12,1.0,.13))
+            for y in (-.42,-.21,0,.21,.42):
+                parts['wood'].box((0,y,z+.145),(1.2,.15,.03))
+        if kind=='crates':
+            for x,y,z in ((-.30,0,.32),(.30,0,.32),(-.10,.04,.86)):
+                parts['dark'].box((x,y,z+.26),(.54,.75,.50))
+                for h in (.06,.19,.32,.45):
+                    for sign in (-1,1):
+                        parts['wood'].box((x,y+sign*.39,z+h),(.56,.035,.11))
+                        parts['wood'].box((x+sign*.29,y,z+h),(.035,.80,.11))
+                parts['wood'].box((x,y,z+.53),(.60,.82,.04))
+                for side in (-.20,.20):
+                    parts['steel'].box((x+side,y,z+.555),(.025,.83,.012))
+    else:
+        raise ValueError(f'Unknown street prop kind: {kind}')
+    return parts
+
+
 def district(layout):
     batches=defaultdict(Part); colliders=[]
     xmin,ymin,xmax,ymax=layout['bounds_enu']
@@ -448,6 +545,16 @@ def district(layout):
                 z=rng.uniform(.18,.50)
                 parts['rubble'].box((x,y,z),(rng.uniform(.5,1.9),rng.uniform(.4,1.3),z*2),rng.uniform(-math.pi,math.pi))
             colliders.append({'name':f'rubble_{index}','polygon':[[debris_x-3,cy-4],[debris_x+3,cy-4],[debris_x+3,cy+4],[debris_x-3,cy+4]],'z_min':0,'z_max':1.0})
+    for prop in layout.get('props',[]):
+        parts=street_prop(prop['kind'])
+        pose=prop['pose'];x,y,z,_,_,yaw=pose;co,si=math.cos(yaw),math.sin(yaw)
+        vertices=[v for part in parts.values() for v in part.vertices]
+        colliders.append(extent_collider(prop['name'],pose,vertices))
+        for material,part in parts.items():
+            batch=batches[('street_props',material)]
+            batch.vertices.extend((x+co*a-si*b,y+si*a+co*b,z+c) for a,b,c in part.vertices)
+            batch.normals.extend((co*a-si*b,si*a+co*b,c) for a,b,c in part.normals)
+            batch.uv.extend(part.uv)
     # Sparse skyline beyond the mapped patch prevents a floating-board horizon.
     rng=random.Random(310)
     for i in range(30):
@@ -532,9 +639,16 @@ def build_scene(layout_path: Path, source_dir: Path, output_dir: Path, world_nam
               for i,(x,y,yaw) in enumerate([(-9,8.4,-.3),(-11.9,9.1,2.6),(-6.6,-5.2,.2),(-11.6,-6.8,-1.0),(-12.5,-11.6,.9)],1)]
     radars=[]; soldiers=[]
     if world_name=='aqaba_small':
-        # Watching the drone line from ~6 m west of the aqaba_small spawn (full-map 74.11, -14.73).
-        soldiers=[{'name':f'aqaba_soldier_{i}','model':'aqaba_soldier','pose':[x,y,0,0,0,yaw]}
-                  for i,(x,y,yaw) in enumerate([(68.11,-13.73,-.1),(66.61,-9.73,.15),(68.61,-5.73,-.3)],1)]
+        # People guard the air defenses (radar ~(-63,18), launcher ~(-50,10)); three more watch the drone
+        # line ~6 m west of the spawn. Poses below are in this world's frame.
+        ox,oy=layout.get('origin_shift',[0,0]); here=lambda x,y,yaw,z=0: [x+ox,y+oy,z,0,0,yaw]
+        soldiers=[{'name':f'aqaba_soldier_{i}','model':'aqaba_soldier','pose':here(*xy)}
+                  for i,xy in enumerate([(-79,-12,0),(-78.5,-19,-.4),(-90,-13,math.pi/2),
+                                         (-6,1,-.1),(-7.5,5,.15),(-5.5,9,-.3)],1)]
+        # z lifts feet onto the road (1.2 cm) or sidewalk (14 cm).
+        fighters=[{'name':f'aqaba_fighter_{i}','model':'aqaba_fighter','pose':here(*xy)}
+                  for i,xy in enumerate([(-62.36,27.65,-1.6),(-59.86,28.15,-2.2),(-56.36,21.65,2.8,.012),
+                                         (-53.36,26.65,-2.5,.14),(-44.72,19.01,3,.012)],1)]
         soldier_tris,soldier_visuals=export_model(models/'aqaba_soldier','aqaba_soldier',soldier(source_dir/'soldier'),
                                                   [posed_collider('soldier',[0,0,0,0,0,0],.6,.6,1.85)])
         soldier_textures=models/'aqaba_soldier/materials/textures';soldier_textures.mkdir(parents=True)
@@ -543,8 +657,8 @@ def build_scene(layout_path: Path, source_dir: Path, output_dir: Path, world_nam
         config.getroot().find('description').text=('Static idle pose of "Soldier Full Tactical Gear" (https://sketchfab.com/3d-models/soldier-full-tactical-gear-850593a8c7114c188395ba1849a66eb9) '
                                                    'by DanlyVostok (https://sketchfab.com/1799danly), CC-BY-4.0.')
         config.write(models/'aqaba_soldier/model.config',encoding='unicode')
-        # On bare ground south-west of the pickups, cab toward the spawn street.
-        radars=[{'name':'aqaba_s400_1','model':'aqaba_s400','pose':[-20,-22,0,0,0,math.pi/2]}]
+        # Placed in the lot west of the spawn, cab toward the spawn street.
+        radars=[{'name':'aqaba_s400_1','model':'aqaba_s400','pose':here(-63.47,17.88,math.pi/2)}]
         s400_parts=s400(source_dir/'s400')
         vertices=[v for part in s400_parts.values() for v in part.vertices]
         chassis=[v for v in vertices if v[2]<=3.4]; mast=[v for v in vertices if v[2]>3.4]
@@ -556,8 +670,8 @@ def build_scene(layout_path: Path, source_dir: Path, output_dir: Path, world_nam
         config.getroot().find('description').text=('Static mast-up pose of "S400 Trioumf Radar" (https://sketchfab.com/3d-models/s400-trioumf-radar-9446194719de47ee849117b29dadbba4) '
                                                    'by HWHNL (https://sketchfab.com/HWHNL), CC-BY-NC-4.0 (non-commercial use only).')
         config.write(models/'aqaba_s400/model.config',encoding='unicode')
-        # Parallel to the radar in the open lot east of it, cab north.
-        radars.append({'name':'aqaba_s400_launcher_1','model':'aqaba_s400_launcher','pose':[-10.89,-29.73,0,0,0,math.pi/2]})
+        # Parallel to the radar, south-east of it, cab north.
+        radars.append({'name':'aqaba_s400_launcher_1','model':'aqaba_s400_launcher','pose':here(-49.72,10.01,math.pi/2)})
         sam_parts=s400_launcher(source_dir/'s400_launcher')
         vertices=[v for part in sam_parts.values() for v in part.vertices]
         low=sorted((v for v in vertices if v[2]<=4.5),key=lambda v:v[0]); n=len(low)
@@ -577,6 +691,7 @@ def build_scene(layout_path: Path, source_dir: Path, output_dir: Path, world_nam
     xmin,ymin,xmax,ymax=layout['bounds_enu']
     inside=lambda item: xmin<=item['pose'][0]<=xmax and ymin<=item['pose'][1]<=ymax
     pickups,cars,fighters,soldiers=([i for i in items if inside(i)] for items in (pickups,cars,fighters,soldiers))
+    if world_name=='aqaba_small': pickups,cars=[],[]  # only the air defenses remain
     for car in pickups+cars: colliders.append(posed_collider(car['name'],car['pose'],5.25 if car in pickups else 4.35,2.15,2.6 if car in pickups else 1.85))
     for person in fighters+soldiers: colliders.append(posed_collider(person['name'],person['pose'],.6,.6,1.85))
     for radar in radars: colliders.extend((sam_box if radar['model']=='aqaba_s400_launcher' else s400_box)(radar['name'],radar['pose']))
@@ -613,7 +728,8 @@ def build_scene(layout_path: Path, source_dir: Path, output_dir: Path, world_nam
     if radars: texture_bytes+=(len(list(s400_textures.glob('*.jpg')))+len(list(sam_textures.glob('*.jpg'))))*1024*1024*4*4/3
     resources=[str(p.relative_to(stage)) for p in sorted(stage.rglob('*')) if p.is_file()]
     scene={'origin':origin,'bounds_enu':layout['bounds_enu'],'ground':{'slope_x':0,'slope_y':0,'offset_z':0},
-           'colliders':colliders,'pickups':pickups,'fighters':fighters,'soldiers':soldiers,'radars':radars,'resources':resources,
+           'colliders':colliders,'pickups':pickups,'fighters':fighters,'soldiers':soldiers,'radars':radars,
+           'props':layout.get('props',[]),'resources':resources,
            'budgets':{'scene_triangles':district_tris+len(pickups)*pickup_tris+len(cars)*car_tris+len(fighters)*fighter_tris+(len(soldiers)*soldier_tris if soldiers else 0)+(s400_tris+sam_tris if radars else 0),
                       'pickup_triangles':pickup_tris,'fighter_triangles':fighter_tris,
                       'material_batches':visuals+len(pickups)*pickup_visuals+len(cars)*car_visuals+len(fighters)*fighter_visuals+(len(soldiers)*soldier_visuals if soldiers else 0)+(s400_visuals+sam_visuals if radars else 0),

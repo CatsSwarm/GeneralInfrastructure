@@ -67,6 +67,38 @@ meshes are deliberately simpler than the visual meshes. Shared photographed
 materials use 1K maps; the baked terrain/contact-shading map is 2K. Procedural
 paint and tinted plaster derivatives are reproducible from the bundled sources.
 
+### Small-map street props
+
+`aqaba_small` adds 60 original, low-poly neighborhood props: ten street lamps,
+six benches, six bins, five utility cabinets, twelve desert-plant containers,
+seven delivery-crate stacks, five pallet stacks, four pairs of storage drums,
+three wheeled dumpsters and two cable spools. Placement is authored, not
+surveyed. Props share the existing materials, add no textures or downloads, and
+are batched into the district model (17,244 additional triangles, nine material
+batches). Lamps are unlit daytime fixtures, not additional rendering lights.
+Their collision bounds are exported both to Gazebo and the spawn validator.
+Roads, the reserved launch strip and existing actors remain clear.
+
+Rebuild the small world from its bundled layout:
+
+```bash
+blender -b --factory-startup --python-exit-code 1 \
+  --python multidrone/harmonic/author_aqaba.py -- \
+  --world aqaba_small \
+  --layout multidrone/harmonic/worlds/aqaba_source/layout_small.json
+```
+
+The `props` list in `layout_small.json` uses the cropped world's ENU frame:
+`pose` is `[x, y, z, 0, 0, yaw]`, in metres and radians, with z at the support
+surface (0 for sand, 0.14 for the sidewalk). Only yaw rotation is supported.
+The full `aqaba` layout has no such props and is unchanged.
+
+Re-cropping with `prepare_aqaba.py --crop 64 --height-scale 0.5 --sky --spawn
+74.11 -14.73 layout.json layout_small.json` overwrites authored edits. If doing so,
+retain the `props` list, remove building `1269969578` again (the open lot between
+the spawn and the air defenses), and re-bake the ground with
+`prepare_aqaba.bake_ground` before exporting.
+
 ## Use
 
 ```bash

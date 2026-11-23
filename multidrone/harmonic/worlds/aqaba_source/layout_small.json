@@ -528,60 +528,6 @@
       "variant": 1
     },
     {
-      "osm_id": 1269969578,
-      "polygon": [
-        [
-          -48.9146,
-          16.3927
-        ],
-        [
-          -67.2368,
-          18.5431
-        ],
-        [
-          -71.0757,
-          -13.8015
-        ],
-        [
-          -52.7631,
-          -15.9519
-        ]
-      ],
-      "holes": [],
-      "triangles": [
-        [
-          [
-            -67.2368,
-            18.5431
-          ],
-          [
-            -71.0757,
-            -13.8015
-          ],
-          [
-            -52.7631,
-            -15.9519
-          ]
-        ],
-        [
-          [
-            -52.7631,
-            -15.9519
-          ],
-          [
-            -48.9146,
-            16.3927
-          ],
-          [
-            -67.2368,
-            18.5431
-          ]
-        ]
-      ],
-      "height_m": 6.4,
-      "variant": 2
-    },
-    {
       "osm_id": 1269969579,
       "polygon": [
         [
@@ -2412,6 +2358,68 @@
       -2,
       14
     ]
+  ],
+  "props": [
+    {"name": "street_lamp_1", "kind": "lamp", "pose": [-15, 22.9, 0.14, 0, 0, -0.08]},
+    {"name": "street_lamp_2", "kind": "lamp", "pose": [-40, 25.15, 0.14, 0, 0, -0.08]},
+    {"name": "street_lamp_3", "kind": "lamp", "pose": [-119, 31.0, 0.14, 0, 0, -0.08]},
+    {"name": "street_lamp_4", "kind": "lamp", "pose": [-108.4, -20, 0.14, 0, 0, 1.47]},
+    {"name": "street_lamp_5", "kind": "lamp", "pose": [-88, 28.6, 0.14, 0, 0, -0.06]},
+    {"name": "street_bench_1", "kind": "bench", "pose": [-38, 27.7, 0, 0, 0, -0.08]},
+    {"name": "street_bench_2", "kind": "bench", "pose": [-118, 34.4, 0, 0, 0, -0.08]},
+    {"name": "street_bin_1", "kind": "bin", "pose": [-35.8, 27.6, 0, 0, 0, -0.08]},
+    {"name": "street_bin_2", "kind": "bin", "pose": [-120.2, 34.6, 0, 0, 0, -0.08]},
+    {"name": "street_cabinet_1", "kind": "cabinet", "pose": [-30.3, 33, 0, 0, 0, 1.4]},
+    {"name": "street_cabinet_2", "kind": "cabinet", "pose": [-119, -9, 0, 0, 0, -0.1]},
+    {"name": "street_planter_1", "kind": "planter", "pose": [-26, 50, 0, 0, 0, 0]},
+    {"name": "street_planter_2", "kind": "planter", "pose": [-8, 47, 0, 0, 0, 0.2]},
+    {"name": "street_planter_3", "kind": "planter", "pose": [-71, -26, 0, 0, 0, 0.1]},
+    {"name": "street_planter_4", "kind": "planter", "pose": [-143, 36, 0, 0, 0, 0]},
+    {"name": "street_crates_1", "kind": "crates", "pose": [-33, -2, 0, 0, 0, 1.5]},
+    {"name": "street_crates_2", "kind": "crates", "pose": [-126, -12, 0, 0, 0, -0.1]},
+    {"name": "street_crates_3", "kind": "crates", "pose": [-82, -26, 0, 0, 0, -0.04]},
+    {"name": "street_pallets_1", "kind": "pallets", "pose": [-34, -7, 0, 0, 0, 1.4]},
+    {"name": "street_pallets_2", "kind": "pallets", "pose": [-128, -17, 0, 0, 0, 0.12]},
+    {"name": "street_lamp_6", "kind": "lamp", "pose": [-141, 32.6, 0.14, 0, 0, -0.08]},
+    {"name": "street_lamp_7", "kind": "lamp", "pose": [-64, 27.3, 0.14, 0, 0, -0.08]},
+    {"name": "street_lamp_8", "kind": "lamp", "pose": [-5, 21.9, 0.14, 0, 0, -0.08]},
+    {"name": "street_lamp_9", "kind": "lamp", "pose": [-110.2, -35, 0.14, 0, 0, 1.47]},
+    {"name": "street_lamp_10", "kind": "lamp", "pose": [-90.7, 55, 0.14, 0, 0, 1.1]},
+    {"name": "street_bench_3", "kind": "bench", "pose": [-140, 35.9, 0, 0, 0, -0.08]},
+    {"name": "street_bench_4", "kind": "bench", "pose": [-69, 31.9, 0, 0, 0, -0.05]},
+    {"name": "street_bench_5", "kind": "bench", "pose": [-7, 25.0, 0, 0, 0, -0.2]},
+    {"name": "street_bench_6", "kind": "bench", "pose": [-89, -27, 0, 0, 0, 3.11]},
+    {"name": "street_bin_3", "kind": "bin", "pose": [-137.8, 35.7, 0, 0, 0, -0.08]},
+    {"name": "street_bin_4", "kind": "bin", "pose": [-71.4, 32.1, 0, 0, 0, -0.05]},
+    {"name": "street_bin_5", "kind": "bin", "pose": [-4.8, 24.7, 0, 0, 0, -0.2]},
+    {"name": "street_bin_6", "kind": "bin", "pose": [-91.4, -27.1, 0, 0, 0, 3.11]},
+    {"name": "street_cabinet_3", "kind": "cabinet", "pose": [-118, 52, 0, 0, 0, -1.5]},
+    {"name": "street_cabinet_4", "kind": "cabinet", "pose": [-98, -38, 0, 0, 0, 1.55]},
+    {"name": "street_cabinet_5", "kind": "cabinet", "pose": [-9, 2, 0, 0, 0, -1.5]},
+    {"name": "street_planter_5", "kind": "planter", "pose": [-21, 26, 0, 0, 0, -0.2]},
+    {"name": "street_planter_6", "kind": "planter", "pose": [-4, 44.5, 0, 0, 0, 0.2]},
+    {"name": "street_planter_7", "kind": "planter", "pose": [-86, 34, 0, 0, 0, -0.1]},
+    {"name": "street_planter_8", "kind": "planter", "pose": [-66.5, 33.2, 0, 0, 0, 0.1]},
+    {"name": "street_planter_9", "kind": "planter", "pose": [-118, 43, 0, 0, 0, 0.2]},
+    {"name": "street_planter_10", "kind": "planter", "pose": [-148, 37, 0, 0, 0, 0]},
+    {"name": "street_planter_11", "kind": "planter", "pose": [-95, -26, 0, 0, 0, 0.1]},
+    {"name": "street_planter_12", "kind": "planter", "pose": [-137, -23, 0, 0, 0, -0.1]},
+    {"name": "street_crates_4", "kind": "crates", "pose": [-30.8, 9, 0, 0, 0, 1.5]},
+    {"name": "street_crates_5", "kind": "crates", "pose": [-118, 57.5, 0, 0, 0, -1.5]},
+    {"name": "street_crates_6", "kind": "crates", "pose": [-77, -27, 0, 0, 0, -0.04]},
+    {"name": "street_crates_7", "kind": "crates", "pose": [-121, -22, 0, 0, 0, -0.1]},
+    {"name": "street_pallets_3", "kind": "pallets", "pose": [-32.8, 11.3, 0, 0, 0, 1.4]},
+    {"name": "street_pallets_4", "kind": "pallets", "pose": [-115.5, 55, 0, 0, 0, -1.4]},
+    {"name": "street_pallets_5", "kind": "pallets", "pose": [-124, -22.3, 0, 0, 0, 0.12]},
+    {"name": "street_drums_1", "kind": "drums", "pose": [-34, -11.8, 0, 0, 0, 0.15]},
+    {"name": "street_drums_2", "kind": "drums", "pose": [-122.5, -13.7, 0, 0, 0, -0.2]},
+    {"name": "street_drums_3", "kind": "drums", "pose": [-79, -24.4, 0, 0, 0, 0.2]},
+    {"name": "street_drums_4", "kind": "drums", "pose": [-116, 46.5, 0, 0, 0, 1.4]},
+    {"name": "street_dumpster_1", "kind": "dumpster", "pose": [-136, -11, 0, 0, 0, -0.1]},
+    {"name": "street_dumpster_2", "kind": "dumpster", "pose": [-34.5, 5, 0, 0, 0, 1.5]},
+    {"name": "street_dumpster_3", "kind": "dumpster", "pose": [-115.5, 38, 0, 0, 0, -0.1]},
+    {"name": "street_spool_1", "kind": "spool", "pose": [-132.5, -16, 0, 0, 0, 0.1]},
+    {"name": "street_spool_2", "kind": "spool", "pose": [-74, -24, 0, 0, 0, -0.2]}
   ],
   "ground_texture": "ground_albedo_layout_small.jpg",
   "sky": true,

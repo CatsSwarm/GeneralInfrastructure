@@ -120,3 +120,76 @@ def test_collision_feedback_ignores_aqaba_landing_surfaces_but_detects_buildings
         assert bool(calls)==(not ground),label
         checked[ground]+=1
     assert checked[True]>0 and checked[False]>0
+
+
+def test_small_map_street_props_are_grounded_and_leave_routes_clear(tmp_path):
+    from shapely.geometry import Polygon, box
+
+    sys.path.insert(0, str(WORLDS.parent))
+    from aqaba_layout import validate_positions
+
+    layout = json.loads((WORLDS/'aqaba_source/layout_small.json').read_text())
+    scene_path = WORLDS/'aqaba_small_scene.json'
+    scene = json.loads(scene_path.read_text())
+    props = layout.get('props', [])
+    assert 50 <= len(props) <= 70
+    assert len({p['name'] for p in props}) == len(props)
+    assert {p['kind'] for p in props} == {
+        'lamp', 'bench', 'bin', 'cabinet', 'planter', 'crates', 'pallets',
+        'drums', 'dumpster', 'spool',
+    }
+    assert scene['props'] == props
+    colliders = {c['name']: c for c in scene['colliders']}
+    spawn = Polygon(layout['spawn_area']).buffer(1.2)
+    roads = [Polygon(s['polygon'], s['holes']) for s in layout['road_surfaces']]
+    surfaces = [c for c in scene['colliders'] if c['name'] == 'ground' or c['name'].startswith('sidewalk_')]
+    footprints = []
+    for prop in props:
+        collider = colliders[prop['name']]
+        footprint = Polygon(collider['polygon'])
+        assert box(*layout['bounds_enu']).contains(footprint)
+        assert not footprint.intersects(spawn)
+        assert all(footprint.intersection(road).area < 1e-6 for road in roads), prop['name']
+        support = [c for c in surfaces if Polygon(c['polygon'], c.get('holes', [])).covers(footprint)]
+        assert support, prop['name']
+        assert collider['z_min'] == pytest.approx(max(c['z_max'] for c in support))
+        for other in scene['colliders']:
+            if other['name'] == prop['name'] or other['z_max'] <= collider['z_min']:
+                continue
+            if other['z_min'] >= collider['z_max']:
+                continue
+            assert footprint.distance(Polygon(other['polygon'])) >= .1, (prop['name'], other['name'])
+        footprints.append(footprint)
+    for i, a in enumerate(footprints):
+        for j, b in enumerate(footprints[i+1:], i+1):
+            assert a.distance(b) >= .5, (props[i]['name'], props[j]['name'])
+    validate_positions(None, 4, scene_path)
+    positions = tmp_path/'positions.txt'
+    lamp = props[0]
+    x, y = lamp['pose'][:2]
+    positions.write_text(f'{x} {y} 0.83\n')
+    with pytest.raises(ValueError, match=lamp['name']):
+        validate_positions(positions, 1, scene_path)
+    positions.write_text(f'{x} {y} {colliders[lamp["name"]]["z_max"] + .5}\n')
+    validate_positions(positions, 1, scene_path)
+    assert scene['pickups'] == []
+    assert len(scene['radars']) == 2 and len(scene['soldiers']) == 6 and len(scene['fighters']) == 5
+    assert not json.loads((WORLDS/'aqaba_source/layout.json').read_text()).get('props')
+
+
+def test_small_map_props_are_exported_in_lightweight_material_batches():
+    scene = json.loads((WORLDS/'aqaba_small_scene.json').read_text())
+    district = WORLDS/'models/aqaba_small_district'
+    visuals = ET.parse(district/'model.sdf').findall('.//visual')
+    props = [v for v in visuals if v.get('name').startswith('street_props_')]
+    assert 1 <= len(props) <= 9
+    triangles = 0
+    for visual in props:
+        path = WORLDS/'models'/visual.findtext('geometry/mesh/uri').removeprefix('model://')
+        triangles += sum(int(t.get('count')) for t in ET.parse(path).findall('.//c:triangles', NS))
+    assert 0 < triangles < 20_000
+    assert scene['budgets']['scene_triangles'] <= 250_000
+    assert scene['budgets']['material_batches'] <= 125
+    assert scene['budgets']['texture_bytes_mipmapped'] == 320*1024**2
+    for path in scene['resources']:
+        assert (WORLDS/path).is_file(), path
