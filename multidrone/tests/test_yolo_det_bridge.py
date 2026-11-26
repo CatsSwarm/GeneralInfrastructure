@@ -210,7 +210,7 @@ def test_latest_frame_detector_caps_new_publications_without_republishing_stale_
         assert device == "cuda:0"
         return []
     publications = []
-    def publish(sock, frame_id, boxes):
+    def publish(sock, frame_id, boxes, width=0, height=0):
         publications.append(frame_id)
         state["seq"] += 1
         return frame_id + 1
@@ -234,7 +234,7 @@ def test_latest_frame_detector_caps_new_publications_without_republishing_stale_
     state["seq"] = 17
     starts.clear()
     publications.clear()
-    def publish_once(sock, frame_id, boxes):
+    def publish_once(sock, frame_id, boxes, width=0, height=0):
         publications.append(frame_id)
         return frame_id + 1
     monkeypatch.setattr(bridge, "_publish_boxes", publish_once)
@@ -263,3 +263,50 @@ def test_preview_draws_only_air_defense_and_human_boxes():
     assert not draw_boxes(blank, [box("pedestrian", 10), box("car", 50)]).any()
     for class_id in ("truck", "air_defense_radar", "air_defense_launcher", "human"):
         assert draw_boxes(blank, [box(class_id, 90)]).any()
+
+
+def test_homing_mark_is_cyan_on_the_locked_box_only_while_the_flag_is_on():
+    import numpy as np
+    from yolo_det_bridge import HOMING_CYAN_BGR, compose_drone_preview
+
+    image = np.zeros((100, 160, 3), dtype=np.uint8)
+    boxes = [{
+        "class_id": "air_defense_radar",
+        "score": 0.91,
+        "x1": 50.0,
+        "y1": 40.0,
+        "x2": 90.0,
+        "y2": 80.0,
+        "track_id": 4,
+    }]
+    lock = {
+        "enabled": True,
+        "tracker": "tracktrack",
+        "track_id": 4,
+        "box": {"xmin": 50 / 160, "ymin": 40 / 100, "xmax": 90 / 160, "ymax": 80 / 100},
+        "predicted_center": {"x": 0.5, "y": 0.45},
+    }
+    cx = int(round(0.5 * (50 + 90)))
+    cy = int(round(0.5 * (40 + 80)))
+
+    def cyan_count(frame) -> int:
+        b, g, r = HOMING_CYAN_BGR
+        return int(np.count_nonzero(
+            (np.abs(frame[:, :, 0].astype(int) - b) <= 30)
+            & (np.abs(frame[:, :, 1].astype(int) - g) <= 30)
+            & (np.abs(frame[:, :, 2].astype(int) - r) <= 30)
+        ))
+
+    on = compose_drone_preview(
+        image, boxes, drone_id=1, homing_enabled=True, lock=lock, trails={},
+    )
+    aim = on[cy - 3:cy + 4, cx - 3:cx + 4]
+    assert cyan_count(aim) > 0
+    off = compose_drone_preview(
+        image, boxes, drone_id=1, homing_enabled=False, lock=lock, trails={},
+    )
+    assert cyan_count(off) == 0
+    drone2 = compose_drone_preview(
+        image, boxes, drone_id=2, homing_enabled=True, lock=lock, trails={},
+    )
+    assert cyan_count(drone2) == 0

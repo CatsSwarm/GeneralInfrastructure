@@ -8,6 +8,8 @@
 # (see docs/superpowers/plans/2026-11-12-gazebo-harmonic-backend.md).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=docker_sudo.sh
+source "${SCRIPT_DIR}/docker_sudo.sh"
 
 CONTAINER_NAME="px4-harmonic-sim"
 CLASSIC_CONTAINER_NAME="px4-noetic-sim-ros"
@@ -18,9 +20,9 @@ cleanup_on_exit() {
     echo ""
     echo "Cleaning up..."
     echo "Removing container..."
-    docker rm -f "${CONTAINER_NAME}" 2>/dev/null || true
+    catswarm_docker rm -f "${CONTAINER_NAME}" 2>/dev/null || true
     # Both backends bind the same MAVLink ports, so never leave the other one running.
-    docker rm -f "${CLASSIC_CONTAINER_NAME}" 2>/dev/null || true
+    catswarm_docker rm -f "${CLASSIC_CONTAINER_NAME}" 2>/dev/null || true
     xhost -local:docker 2>/dev/null || true
     # PX4 and Gazebo belong to the container; only YOLO runs on the host.
     if [ -n "$YOLO_PID" ]; then
@@ -100,11 +102,12 @@ if [ "$WORLD" = "aqaba" ] || [ "$WORLD" = "aqaba_small" ]; then
     WORLD_ENV=(--env="PX4_HOME_LAT=$AQABA_LAT" --env="PX4_HOME_LON=$AQABA_LON" --env="PX4_HOME_ALT=$AQABA_ALT")
 fi
 
-if ! docker info >/dev/null 2>&1; then
+catswarm_docker_init
+if ! catswarm_docker info >/dev/null 2>&1; then
     echo "[catswarm-sim] ERROR: Docker is not accessible. Check the Docker service and your docker group membership." >&2
     exit 1
 fi
-if ! docker image inspect "${IMAGE}" >/dev/null 2>&1; then
+if ! catswarm_docker image inspect "${IMAGE}" >/dev/null 2>&1; then
     echo "[catswarm-sim] ERROR: Harmonic simulator image ${IMAGE} is not installed. Build it once with: ${SCRIPT_DIR}/multidrone/harmonic/build_image.sh" >&2
     exit 1
 fi
@@ -155,7 +158,7 @@ fi
 
 # gz-transport pinned to loopback for the same reason as GAZEBO_IP in Classic:
 # multicast on a host without a route stalls the simulator link.
-docker run -it --net=host \
+catswarm_docker run -it --net=host \
            --cap-drop=all \
            --privileged \
            "${CATSWARM_DOCKER_GPU_RUN_ARGS[@]}" \

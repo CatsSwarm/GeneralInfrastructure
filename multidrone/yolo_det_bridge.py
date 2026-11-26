@@ -78,14 +78,20 @@ def boxes_from_rows(xyxy, conf, cls, ids, names) -> list[dict]:
     return boxes
 
 
-def frame_payload(frame_id: int, t_mono: float, boxes: list[dict]) -> dict:
-    return {
+def frame_payload(frame_id: int, t_mono: float, boxes: list[dict],
+                  width: int | None = None, height: int | None = None) -> dict:
+    payload = {
         "schema": "DetectionFrame_v1",
         "frame_id": int(frame_id),
         "t_mono": float(t_mono),
         "source": "yolo",
         "boxes": boxes,
     }
+    if width:
+        payload["width"] = int(width)
+    if height:
+        payload["height"] = int(height)
+    return payload
 
 
 def boxes_from_result(result) -> list[dict]:
@@ -113,6 +119,195 @@ def box_style(class_id: str) -> tuple[str, tuple[int, int, int]]:
     """Preview label and BGR colour: people red, everything else (trucks = air defenses) green."""
     colour = PEOPLE_BGR if class_id in PEOPLE_CLASSES else DEFAULT_BGR
     return DISPLAY_LABELS.get(class_id, class_id), colour
+
+
+# Homing marks from the flyer lock. Cyan #22d3ee, purple #c084fc, orange trails.
+HOMING_CYAN_BGR = (238, 211, 34)
+HOMING_PURPLE_BGR = (252, 132, 192)
+HOMING_ORANGE_BGR = (0, 136, 255)
+HOMING_FLAG_TOPIC = b"CAMERA_LOS_HOMING"
+HOMING_LOCK_TOPIC = b"CAMERA_LOS_LOCK"
+HOMING_FLAG_PORT = 5621
+HOMING_LOCK_PORT = 5622
+_TRAIL_KEEP = 60
+_homing_guard = threading.Lock()
+_homing_state = {"enabled": False, "lock": None}
+_homing_trails: dict = {}
+
+
+def _parse_prefixed_json(raw: bytes, topic: bytes):
+    if not raw.startswith(topic):
+        return None
+    try:
+        payload = json.loads(raw[len(topic):].decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    return payload
+
+
+def homing_snapshot() -> dict:
+    with _homing_guard:
+        return {"enabled": bool(_homing_state["enabled"]), "lock": _homing_state["lock"]}
+
+
+def _listen_homing(stop: threading.Event) -> None:
+    """Flag on 5621 and the flyer lock on 5622. Drone 1's window reads both."""
+    import zmq
+
+    ctx = zmq.Context()
+    flag = ctx.socket(zmq.SUB)
+    flag.setsockopt(zmq.SUBSCRIBE, HOMING_FLAG_TOPIC)
+    flag.setsockopt(zmq.RCVTIMEO, 200)
+    flag.connect(f"tcp://127.0.0.1:{HOMING_FLAG_PORT}")
+    lock_sock = ctx.socket(zmq.SUB)
+    lock_sock.setsockopt(zmq.SUBSCRIBE, HOMING_LOCK_TOPIC)
+    lock_sock.setsockopt(zmq.RCVTIMEO, 200)
+    lock_sock.connect(f"tcp://127.0.0.1:{HOMING_LOCK_PORT}")
+    poller = zmq.Poller()
+    poller.register(flag, zmq.POLLIN)
+    poller.register(lock_sock, zmq.POLLIN)
+    try:
+        while not stop.is_set():
+            try:
+                events = dict(poller.poll(200))
+            except zmq.ZMQError:
+                break
+            if flag in events:
+                parsed = _parse_prefixed_json(flag.recv(), HOMING_FLAG_TOPIC)
+                if parsed is not None:
+                    with _homing_guard:
+                        _homing_state["enabled"] = bool(parsed.get("enabled", False))
+                        if not _homing_state["enabled"]:
+                            _homing_state["lock"] = None
+                            _homing_trails.clear()
+            if lock_sock in events:
+                parsed = _parse_prefixed_json(lock_sock.recv(), HOMING_LOCK_TOPIC)
+                if parsed is not None:
+                    with _homing_guard:
+                        _homing_state["lock"] = parsed
+    finally:
+        flag.close(linger=0)
+        lock_sock.close(linger=0)
+        ctx.term()
+
+
+def _start_homing_listener(stop: threading.Event) -> None:
+    threading.Thread(
+        target=_listen_homing, args=(stop,), name="homing-overlay", daemon=True
+    ).start()
+
+
+def _box_center_px(box: dict) -> tuple[float, float] | None:
+    try:
+        cx = 0.5 * (float(box["x1"]) + float(box["x2"]))
+        cy = 0.5 * (float(box["y1"]) + float(box["y2"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not math.isfinite(cx) or not math.isfinite(cy):
+        return None
+    return cx, cy
+
+
+def _remember_trails(boxes: list[dict], width: int, height: int, trails: dict) -> None:
+    if width <= 0 or height <= 0:
+        return
+    for index, box in enumerate(boxes):
+        if box.get("class_id") not in DISPLAY_CLASSES:
+            continue
+        center = _box_center_px(box)
+        if center is None:
+            continue
+        tid = box.get("track_id")
+        key = ("id", int(tid)) if isinstance(tid, int) else ("box", index, box.get("class_id"))
+        pts = trails.setdefault(key, [])
+        pts.append((center[0] / width, center[1] / height))
+        if len(pts) > _TRAIL_KEEP:
+            del pts[:-_TRAIL_KEEP]
+
+
+def _predicted_rect(lock_box: dict, center: dict) -> dict | None:
+    try:
+        cx = 0.5 * (float(lock_box["xmin"]) + float(lock_box["xmax"]))
+        cy = 0.5 * (float(lock_box["ymin"]) + float(lock_box["ymax"]))
+        dx = float(center["x"]) - cx
+        dy = float(center["y"]) - cy
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not all(math.isfinite(v) for v in (cx, cy, dx, dy)):
+        return None
+    return {
+        "xmin": float(lock_box["xmin"]) + dx,
+        "ymin": float(lock_box["ymin"]) + dy,
+        "xmax": float(lock_box["xmax"]) + dx,
+        "ymax": float(lock_box["ymax"]) + dy,
+    }
+
+
+def draw_homing_overlay(image, boxes: list[dict], lock: dict | None, trails: dict | None = None):
+    """Orange trails, the purple predicted rectangle, and the cyan aim.
+
+    `lock` is the flyer message: normalized box, track id, predicted center.
+    The image already has the class boxes. Returns the same array, drawn on.
+    """
+    import cv2
+
+    height, width = image.shape[:2]
+    store = trails if trails is not None else {}
+    _remember_trails(boxes, width, height, store)
+    for pts in store.values():
+        if len(pts) < 2:
+            continue
+        for i in range(1, len(pts)):
+            x0 = int(round(pts[i - 1][0] * width))
+            y0 = int(round(pts[i - 1][1] * height))
+            x1 = int(round(pts[i][0] * width))
+            y1 = int(round(pts[i][1] * height))
+            cv2.line(image, (x0, y0), (x1, y1), HOMING_ORANGE_BGR, 2, cv2.LINE_AA)
+    box = None if not isinstance(lock, dict) else lock.get("box")
+    if not isinstance(box, dict):
+        return image
+    predicted = lock.get("predicted_center") if isinstance(lock, dict) else None
+    if isinstance(predicted, dict):
+        rect = _predicted_rect(box, predicted)
+        if rect is not None:
+            rx1 = int(round(rect["xmin"] * width))
+            ry1 = int(round(rect["ymin"] * height))
+            rx2 = int(round(rect["xmax"] * width))
+            ry2 = int(round(rect["ymax"] * height))
+            cv2.rectangle(image, (rx1, ry1), (rx2, ry2), HOMING_PURPLE_BGR, 2)
+    try:
+        ax = 0.5 * (float(box["xmin"]) + float(box["xmax"]))
+        ay = 0.5 * (float(box["ymin"]) + float(box["ymax"]))
+    except (KeyError, TypeError, ValueError):
+        return image
+    if not math.isfinite(ax) or not math.isfinite(ay):
+        return image
+    x = int(round(ax * width))
+    y = int(round(ay * height))
+    radius = 12
+    cv2.line(image, (width // 2, height // 2), (x, y), HOMING_CYAN_BGR, 2, cv2.LINE_AA)
+    cv2.circle(image, (x, y), radius, HOMING_CYAN_BGR, 2, cv2.LINE_AA)
+    cv2.line(image, (x - radius - 6, y), (x + radius + 6, y), HOMING_CYAN_BGR, 2, cv2.LINE_AA)
+    cv2.line(image, (x, y - radius - 6), (x, y + radius + 6), HOMING_CYAN_BGR, 2, cv2.LINE_AA)
+    tid = lock.get("track_id") if isinstance(lock, dict) else None
+    label = "homing" if tid is None else f"homing {tid}"
+    cv2.putText(
+        image, label, (x + radius + 4, max(14, y - 4)),
+        cv2.FONT_HERSHEY_SIMPLEX, 0.45, HOMING_CYAN_BGR, 1, cv2.LINE_AA,
+    )
+    return image
+
+
+def compose_drone_preview(image, boxes: list[dict], *, drone_id: int = 1,
+                          homing_enabled: bool = False, lock: dict | None = None,
+                          trails: dict | None = None):
+    """Class boxes, and homing marks on Drone 1 only while the flag is on."""
+    painted = draw_boxes(image, boxes)
+    if drone_id == 1 and homing_enabled:
+        painted = draw_homing_overlay(painted, boxes, lock, trails)
+    return label_drone_preview(painted, drone_id)
 
 
 def draw_boxes(image, boxes: list[dict]):
@@ -206,9 +401,13 @@ def _detect(model, image, *, device: str) -> list[dict]:
         return []
 
 
-def _publish_boxes(sock, frame_id: int, boxes: list[dict]) -> int:
+def _publish_boxes(sock, frame_id: int, boxes: list[dict],
+                   width: int = 0, height: int = 0) -> int:
     frame_id += 1
-    payload = frame_payload(frame_id, time.monotonic(), boxes)
+    payload = frame_payload(
+        frame_id, time.monotonic(), boxes,
+        width=width or None, height=height or None,
+    )
     sock.send_multipart([DETECTION_TOPIC, json.dumps(payload).encode("utf-8")])
     if boxes:
         names = ",".join(f"{b['class_id']}:{b['score']:.2f}" for b in boxes)
@@ -219,7 +418,16 @@ def _publish_boxes(sock, frame_id: int, boxes: list[dict]) -> int:
 def _show(image, boxes: list[dict], drone_id: int = 1,
           window_name: str = WINDOW_NAME) -> None:
     try:
-        show_frame(label_drone_preview(draw_boxes(image, boxes), drone_id), window_name)
+        with _homing_guard:
+            enabled = drone_id == 1 and bool(_homing_state["enabled"])
+            lock = _homing_state["lock"] if enabled else None
+            preview = compose_drone_preview(
+                image, boxes, drone_id=drone_id,
+                homing_enabled=enabled,
+                lock=lock,
+                trails=_homing_trails if enabled else None,
+            )
+        show_frame(preview, window_name)
     except Exception as exc:
         print(f"yolo_det_bridge: camera window failed: {exc}", flush=True)
 
@@ -246,7 +454,10 @@ def _detect_latest(model, sock, state, lock, stop, *, device: str, detect_hz: fl
             continue
         seen = seq
         boxes = _detect(model, snap, device=device)
-        frame_id = _publish_boxes(sock, frame_id, boxes)
+        shape = getattr(snap, "shape", None)
+        width = int(shape[1]) if shape is not None and len(shape) >= 2 else 0
+        height = int(shape[0]) if shape is not None and len(shape) >= 2 else 0
+        frame_id = _publish_boxes(sock, frame_id, boxes, width, height)
         with lock:
             state["boxes"] = boxes
         # Latest frame only; never queue catch-up detections or republish stale boxes.
@@ -280,6 +491,7 @@ def run_jpeg(url: str, weights_path: str, *, device: str, detect_hz: float,
     lock = threading.Lock()
     state = {"image": image, "seq": 1, "boxes": []}
     stop = threading.Event()
+    _start_homing_listener(stop)
 
     threading.Thread(target=_detect_latest, args=(model, sock, state, lock, stop),
                      kwargs=dict(device=device, detect_hz=detect_hz), name="yolo_det", daemon=True).start()
@@ -329,6 +541,7 @@ def run_ros(weights_path: str, *, device: str, detect_hz: float) -> None:
     lock = threading.Lock()
     state = {"image": None, "seq": 0, "boxes": []}
     stop = threading.Event()
+    _start_homing_listener(stop)
 
     threading.Thread(target=_detect_latest, args=(model, sock, state, lock, stop),
                      kwargs=dict(device=device, detect_hz=detect_hz), name="yolo_det", daemon=True).start()

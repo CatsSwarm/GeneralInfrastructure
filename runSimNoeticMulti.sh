@@ -5,6 +5,8 @@
 
 # Get script directory to make paths invariant to project location
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=docker_sudo.sh
+source "${SCRIPT_DIR}/docker_sudo.sh"
 
 CONTAINER_NAME="px4-noetic-sim-ros"
 
@@ -35,8 +37,8 @@ cleanup_on_exit() {
     
     # Remove container (and the Harmonic one, so --kill works for either backend)
     echo "Removing container..."
-    docker rm -f ${CONTAINER_NAME} 2>/dev/null || true
-    docker rm -f px4-harmonic-sim 2>/dev/null || true
+    catswarm_docker rm -f ${CONTAINER_NAME} 2>/dev/null || true
+    catswarm_docker rm -f px4-harmonic-sim 2>/dev/null || true
     
     # Clean up X11
     echo "Cleaning up X11 resources..."
@@ -159,11 +161,12 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-if ! docker info >/dev/null 2>&1; then
+catswarm_docker_init
+if ! catswarm_docker info >/dev/null 2>&1; then
     echo "[catswarm-sim] ERROR: Docker is not accessible. Check the Docker service and your docker group membership." >&2
     exit 1
 fi
-if ! docker image inspect "${CONTAINER_NAME}:latest" >/dev/null 2>&1; then
+if ! catswarm_docker image inspect "${CONTAINER_NAME}:latest" >/dev/null 2>&1; then
     echo "[catswarm-sim] ERROR: Simulator image ${CONTAINER_NAME}:latest is not installed. Build or load it before starting." >&2
     exit 1
 fi
@@ -302,7 +305,7 @@ if [ "${CATSWARM_YOLO_DET:-1}" = "1" ]; then
         > /tmp/yolo_det_bridge.log 2>&1 &
 fi
 
-docker run -it --net=host \
+catswarm_docker run -it --net=host \
            --cap-drop=all \
            --privileged \
            "${CATSWARM_DOCKER_GPU_RUN_ARGS[@]}" \

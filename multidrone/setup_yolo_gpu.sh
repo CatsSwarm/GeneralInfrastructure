@@ -9,7 +9,20 @@ for shared in "$PROJECT/venv" "$PROJECT/.venv"; do
         exit 1
     fi
 done
-python3 -m venv "$YOLO_VENV"
+# Ubuntu ships the venv module without ensurepip unless python3-venv is installed.
+if ! "$YOLO_VENV/bin/python" -m pip --version >/dev/null 2>&1; then
+    if python3 -c 'import ensurepip' >/dev/null 2>&1; then
+        python3 -m venv "$YOLO_VENV"
+    else
+        echo "ensurepip is missing; bootstrapping pip into ${YOLO_VENV} (apt install python3-venv avoids this)." >&2
+        rm -rf "$YOLO_VENV"
+        python3 -m venv --without-pip "$YOLO_VENV"
+        get_pip="$(mktemp)"
+        "$YOLO_VENV/bin/python" -c 'import sys, urllib.request; urllib.request.urlretrieve("https://bootstrap.pypa.io/get-pip.py", sys.argv[1])' "$get_pip"
+        "$YOLO_VENV/bin/python" "$get_pip"
+        rm -f "$get_pip"
+    fi
+fi
 export TMPDIR="${TMPDIR:-$YOLO_VENV/.tmp}"
 mkdir -p "$TMPDIR"
 "$YOLO_VENV/bin/python" -m pip install --index-url https://download.pytorch.org/whl/cu128 \
